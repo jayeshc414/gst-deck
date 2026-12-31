@@ -1,0 +1,18 @@
+@* How a PC learns to trust the office certificate. Used on the set-up page and on the admin's page. *@
+<details open="@(Mac is not true)"><summary><b>Windows</b></summary><ol>
+    <li>Open the downloaded file <span class="mono">gst-deck-office.cer</span> and choose <b>Install Certificate</b>.</li>
+    <li>Choose <b>Current User</b>, then <b>Next</b>.</li>
+    <li>Choose <b>Place all certificates in the following store</b>, then <b>Browse</b>, then <b>Trusted Root Certification Authorities</b>, then <b>OK</b>.</li>
+    <li>Choose <b>Next</b>, then <b>Finish</b>. Windows shows a warning with a code called <b>Thumbprint (sha1)</b>.</li>
+    <li>@Compare Choose <b>Yes</b> only if it is the same.</li></ol></details>
+<details open="@(Mac is true)"><summary><b>Mac</b></summary><ol>
+    <li>Open the downloaded file <span class="mono">gst-deck-office.cer</span>. If the Mac asks where to add it, choose <b>login</b>.</li>
+    <li>In <b>Keychain Access</b>, find the certificate whose name starts with <b>GST Deck on</b> and open it.</li>
+    <li>Open <b>Details</b> and scroll down to the <b>SHA-1</b> fingerprint. @Compare Go on only if it is the same.</li>
+    <li>Open <b>Trust</b>. Next to <b>When using this certificate</b>, choose <b>Always Trust</b>. Close the window and type the Mac's password.</li></ol></details>
+<p class="muted">Then close every window of the browser and open it again. Chrome, Edge, Safari and Firefox 120 or later use this certificate.</p>
+@code {
+    /// <summary>What this PC is, if known. The other kind stays folded.</summary>
+    [Parameter] public bool? Mac { get; set; }
+    [Parameter] public RenderFragment? Compare { get; set; }
+}

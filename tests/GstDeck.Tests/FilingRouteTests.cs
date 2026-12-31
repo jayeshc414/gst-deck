@@ -54,7 +54,7 @@ public class FilingRouteTests
     public async Task Download_needs_a_sign_in_and_shows_problems_in_plain_words()
     {
         using var app = new TestApp(new MadeUpMaker(FilingRoute.TallyPrime, ReturnType.Gstr1, "sales.xml")); await app.UsersAsync(); var w = await app.OpenAsync(); var url = $"/download/return/{w}/Gstr1/2026-10-01";
-        Assert.Equal(HttpStatusCode.Redirect, (await app.CreateClient(new() { AllowAutoRedirect = false }).GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await app.CreateClient(TestApp.Secure()).GetAsync(url)).StatusCode);
         var c = await app.SignInAsync("admin"); var no = await c.GetAsync(url);
         Assert.Equal((HttpStatusCode.BadRequest, "text/plain"), (no.StatusCode, no.Content.Headers.ContentType!.MediaType)); Assert.Contains("cannot make a GSTR-1 file for the GST portal yet", await no.Content.ReadAsStringAsync());
         await SetAsync(app, FilingRoute.TallyPrime); var yes = await c.GetAsync(url);

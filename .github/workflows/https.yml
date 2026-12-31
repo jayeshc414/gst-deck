@@ -1,0 +1,46 @@
+name: Office certificate
+# Follows the README on a real Windows PC and a real Mac: Chrome must refuse the app before the PC trusts the certificate, and open it after.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths: [src/GstDeck.Web/OfficeNetwork.cs, .github/https-check.mjs, .github/workflows/https.yml]
+permissions:
+  contents: read
+jobs:
+  trust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/GstDeck.Web -c Release -o out
+      - run: npm install --prefix .github --no-save playwright-core@1
+      - name: Before and after trusting the certificate
+        run: |
+          (cd out && exec dotnet GstDeck.Web.dll --DataFolder "$RUNNER_TEMP/data") > app.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://localhost:5080/health && break; sleep 1; done
+          curl -sf http://localhost:5080/office-certificate.cer -o gst-deck-office.cer
+          name=$(hostname | tr 'A-Z' 'a-z'); name=${name%%.*}
+          [ "$RUNNER_OS" = macOS ] && echo "127.0.0.1 $name" | sudo tee -a /etc/hosts
+          node .github/https-check.mjs "https://$name:5443/" refused
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -Command "Import-Certificate -FilePath gst-deck-office.cer -CertStoreLocation Cert:\LocalMachine\Root"
+            powershell -Command "(Invoke-WebRequest -UseBasicParsing https://$name:5443/health).StatusCode"
+          else
+            sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain gst-deck-office.cer
+            nscurl "https://$name:5443/health"
+          fi
+          node .github/https-check.mjs "https://$name:5443/" opens
+          node .github/https-check.mjs "https://127.0.0.1:5443/" opens
+      - if: failure()
+        run: cat app.log

@@ -26,3 +26,13 @@ window.gstDeck = {
         finally { input.value = ''; }
     }
 };
+
+// Set-up page for another PC: goes on by itself as soon as this PC trusts the office certificate.
+(function () {
+    const wait = document.getElementById('connect'), steps = document.getElementById('connect-steps');
+    if (!wait) return;
+    steps.hidden = true;
+    const check = () => fetch(wait.dataset.check, { mode: 'no-cors', cache: 'no-store' }).then(() => location.replace(wait.dataset.open), () => { wait.hidden = true; steps.hidden = false; });
+    check();
+    window.addEventListener('focus', check);
+})();

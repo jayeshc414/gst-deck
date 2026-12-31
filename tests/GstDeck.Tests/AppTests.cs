@@ -58,12 +58,14 @@ public sealed class TestApp(params IReturnFileMaker[] makers) : WebApplicationFa
         }
     }
 
-    public async Task<HttpClient> SignInAsync(string user, string password = Password)
+    public async Task<HttpClient> SignInAsync(string user, string password = Password) { var c = CreateClient(Secure()); await SignInAsync(c, user, password); return c; }
+    public static WebApplicationFactoryClientOptions Secure() => new() { AllowAutoRedirect = false, BaseAddress = new("https://localhost") };
+    public static async Task<HttpResponseMessage> SignInAsync(HttpClient c, string user, string password = Password)
     {
-        var c = CreateClient(new() { AllowAutoRedirect = false }); var html = await c.GetStringAsync("/login");
+        var html = await c.GetStringAsync("/login");
         var form = Regex.Matches(html, "<input[^>]*type=\"hidden\"[^>]*>").Select(m => (N: Regex.Match(m.Value, "name=\"([^\"]*)\"").Groups[1].Value, V: Regex.Match(m.Value, "value=\"([^\"]*)\"").Groups[1].Value)).ToDictionary(x => x.N, x => WebUtility.HtmlDecode(x.V));
         foreach (Match m in Regex.Matches(html, "name=\"(Input\\.[A-Za-z]+)\"")) form[m.Groups[1].Value] = m.Groups[1].Value.EndsWith("Password") ? password : user;
-        await c.PostAsync("/login", new FormUrlEncodedContent(form)); return c;
+        return await c.PostAsync("/login", new FormUrlEncodedContent(form));
     }
     protected override void Dispose(bool d) { base.Dispose(d); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(Folder, true); } catch (IOException) { } }
 }
@@ -73,7 +75,7 @@ public class SignInTests
     [Fact]
     public async Task New_install_goes_to_setup_and_then_needs_a_sign_in()
     {
-        using var app = new TestApp(); var c = app.CreateClient(new() { AllowAutoRedirect = false });
+        using var app = new TestApp(); var c = app.CreateClient(TestApp.Secure());
         Assert.Equal("/setup", (await c.GetAsync("/")).Headers.Location!.OriginalString);
         await app.UsersAsync();
         Assert.Contains("/login", (await c.GetAsync("/")).Headers.Location!.OriginalString);

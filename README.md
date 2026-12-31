@@ -60,9 +60,24 @@ dotnet publish src/GstDeck.Web -c Release -r win-x64 --self-contained -o publish
 
 1. On the office PC, open <http://localhost:5080>. The first page makes the admin. It opens on that PC only.
 2. Add the staff under **Users**. Each person changes the first password when they sign in.
-3. Other PCs open `http://NAME-OF-THE-PC:5080`, or use its network address, such as `http://192.168.1.20:5080`.
+3. Set up the other PCs, as below.
 
 To try it without real data, add a client with GSTIN `29ZZZZZ0001Z1ZL`, open **October 2026** and import the files in [`samples`](samples). They are made up. When asked, `CGST 9%` and `SGST 9%` are input tax.
+
+## Other PCs
+
+Other PCs open GST Deck over an encrypted connection (HTTPS). The app makes its own certificate, so this works without the internet. Each PC must trust that certificate once.
+
+1. On the office PC, open **Admin > Office network**. It shows the address for other PCs and a **check code**.
+2. On the other PC, open `http://NAME-OF-THE-PC:5080`. Until that PC is set up, this shows only the set-up page.
+3. Choose **Download the certificate** and open the file.
+   - **Windows**: Install Certificate > Current User > Place all certificates in the following store > Browse > **Trusted Root Certification Authorities** > Finish. Windows then shows a *Thumbprint*. Choose **Yes** only if it is the same as the check code.
+   - **Mac**: add it to the **login** keychain. In Keychain Access, open the certificate named *GST Deck on …*. Compare the *SHA-1* fingerprint under Details with the check code. Then under Trust choose **Always Trust**.
+4. Close the browser fully and open the page again. It goes on to `https://NAME-OF-THE-PC:5443`. Save that address as a bookmark.
+
+If the name does not open, use the network address that the Office network page shows, such as `http://192.168.1.20:5080`. With many Windows PCs in a domain, the same file can be handed out by Group Policy.
+
+The certificate works for this office PC only, not for other websites. If the PC gets a new name, make a new certificate on the same page and set up each PC again. A new network address needs nothing.
 
 ## Where the data is
 
@@ -71,12 +86,12 @@ To try it without real data, add a client with GSTIN `29ZZZZZ0001Z1ZL`, open **O
 | Windows | `%LOCALAPPDATA%\GstDeck` |
 | Mac | `~/Library/Application Support/GstDeck` |
 
-To use another folder, set `DataFolder` in `appsettings.json`, or start with `--DataFolder "D:\GstDeckData"`. The port is under `Urls` in the same file.
+To use another folder, set `DataFolder` in `appsettings.json`, or start with `--DataFolder "D:\GstDeckData"`. The ports are under `Urls` in the same file. If staff use another name for this PC, add it under `OfficeNames` before the first start.
 
 - **Do not put the data folder in OneDrive, Google Drive or on a network drive.** That can damage the database.
 - One backup is made every day while the app runs. Keep a copy on another drive: a backup on the same PC is lost with the PC.
 - Backups and the data folder hold client data and are not encrypted. Turn on BitLocker (Windows) or FileVault (Mac).
-- The app uses plain HTTP, so use it only on a network you trust, and never open its port to the internet. See [decisions](docs/DECISIONS.md#network).
+- Never open the app's ports to the internet. It is made for the office network. See [decisions](docs/DECISIONS.md#network).
 
 ## GST rules
 

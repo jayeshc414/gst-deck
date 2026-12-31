@@ -1,0 +1,40 @@
+@page "/network"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inherits PageBase
+@inject OfficeNetwork Net
+@inject OfficeCertificate Certificate
+@inject UserService Users
+@using System.Security.Cryptography
+<PageTitle>Office network - GST Deck</PageTitle>
+<PageHead Title="Office network"><Sub>How other PCs open GST Deck, and how to set each one up once.</Sub></PageHead><Message Error="@Error" Done="@Done" />
+@if (Net.SecurePort is not { } port)
+{
+    <div class="alert warn"><b>Other PCs cannot open GST Deck now.</b> Its encrypted address is switched off. Add <span class="mono">https://0.0.0.0:5443</span> to <span class="mono">Urls</span> in <span class="mono">appsettings.json</span> and start GST Deck again.</div>
+}
+else
+{
+    @if (Certificate.NotCovered is { Count: > 0 } extra) { <div class="alert warn"><b>This PC has a new name: @string.Join(", ", extra).</b> The certificate does not cover it. The old name and the network address still work. To use the new name, make a new certificate below and set up every PC again.</div> }
+    <div class="cards">
+        <div class="card"><h2>Address for other PCs</h2><p>Use the first one that opens.</p>
+            @foreach (var h in Net.Hosts()) { <p class="mono"><b>https://@h:@port</b></p> }
+            <p class="muted">On this PC you can also use <span class="mono">http://localhost:@Net.PlainPort</span>.</p></div>
+        <div class="card"><h2>Check code</h2><p>Staff compare this code when they set up their PC. Read it out or show it here. Do not send it by email.</p>
+            <p class="mono" style="font-size:1.15rem"><b>@Certificate.Code(HashAlgorithmName.SHA1)</b></p>
+            <details><summary>Longer code (SHA-256)</summary><p class="mono">@Certificate.Code(HashAlgorithmName.SHA256)</p></details>
+            <p class="muted">@Certificate.Name. Good until @Show.Date(DateOnly.FromDateTime(Certificate.Ends)).</p></div>
+    </div>
+    <div class="card"><h2>Set up another PC, once</h2>
+        <ol><li>On that PC, open <b class="mono">http://@(Net.Hosts().FirstOrDefault() ?? "this-pc"):@Net.PlainPort</b>. It shows these same steps.</li><li>Download the certificate there, trust it, and compare the check code with the one above.</li><li>GST Deck then opens by itself. Save the <span class="mono">https</span> address as a bookmark.</li></ol>
+        <p>You can also carry the file on a USB stick: <a href="/office-certificate.cer" download="gst-deck-office.cer">download the certificate</a>.</p>
+        <TrustSteps><Compare>Compare it with the check code above.</Compare></TrustSteps></div>
+    <div class="card"><h2>Make a new certificate</h2><p>Do this if this PC got a new name, or if someone may have copied its data folder. Until each PC trusts the new file, its browser will warn.</p>
+        <ConfirmButton Class="small" Disabled="Busy" Text="Make a new certificate" Question="Every other PC must then be set up again. Go on?" OnYes="Renew" /></div>
+}
+@code {
+    private Task Renew() => Run(async () =>
+    {
+        Me.Need(Me.IsAdmin, "make a new certificate");
+        await Task.Run(Certificate.Renew);
+        await Users.LogAsync(Me, "Office certificate replaced", $"New check code: {Certificate.Code(HashAlgorithmName.SHA1)}");
+    }, "New certificate made. Set up every other PC again.");
+}

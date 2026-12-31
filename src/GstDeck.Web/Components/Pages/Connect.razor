@@ -1,0 +1,47 @@
+@page "/connect"
+@layout PlainLayout
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@attribute [OpenOverHttp]
+@inject OfficeNetwork Net
+@inject NavigationManager Nav
+<PageTitle>Set up this PC - GST Deck</PageTitle>
+@if (_open is null)
+{
+    <div class="card"><h1>This address is not encrypted</h1><p>For safety, GST Deck opens on other PCs only over an encrypted connection, and that is switched off on the office PC.</p>
+        <p>Ask your admin to add an <span class="mono">https</span> address under <span class="mono">Urls</span> in <span class="mono">appsettings.json</span>.</p></div>
+}
+else
+{
+    <div class="card" id="connect" data-check="@_check" data-open="@_open">
+        <h1>Opening GST Deck…</h1>
+        <p class="muted">Checking the encrypted connection to the office PC.</p>
+        <p><a class="button main" href="@_open">Open GST Deck</a></p>
+    </div>
+    <div class="card" id="connect-steps">
+        <h1>Set up this PC, once</h1>
+        <p>GST Deck encrypts everything between this PC and the office PC, so that nobody on the network can read passwords or client data. For that, this PC must trust the office PC's certificate.</p>
+        <p><a class="button main" href="/office-certificate.cer" download="gst-deck-office.cer"><Icon Name="down" Size="18" /> 1. Download the certificate</a></p>
+        <h2 style="margin-top:1rem">2. Trust it</h2>
+        <p class="alert warn">First ask your admin for the <b>check code</b>. The admin sees it on the office PC under <b>Office network</b>. It proves that nobody swapped the file on the way.</p>
+        <TrustSteps Mac="_mac"><Compare>Compare it with your admin's check code.</Compare></TrustSteps>
+        <h2 style="margin-top:1rem">3. Open GST Deck</h2>
+        <p>Save this address as a bookmark: <a href="@_open">@_open</a></p>
+        <p class="muted">If the browser still warns that the connection is not private, do not go past the warning. Ask your admin.</p>
+    </div>
+}
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? To { get; set; }
+    private string? _open, _check; private bool? _mac;
+
+    protected override void OnInitialized()
+    {
+        if (Net.SecureAddress(Http.Request.Host.Host) is not { } secure) return;
+        var path = To is { } t && t.StartsWith('/') && !t.StartsWith("//") && !t.StartsWith("/\\") ? t : "/";
+        (_open, _check) = (secure + path, secure + "/health");
+        var agent = Http.Request.Headers.UserAgent.ToString(); _mac = agent.Contains("Mac OS", StringComparison.Ordinal) ? true : agent.Contains("Windows", StringComparison.Ordinal) ? false : null;
+        // The page may ask the encrypted address whether this PC trusts it already.
+        Http.Response.Headers.ContentSecurityPolicy = Http.Response.Headers.ContentSecurityPolicy.ToString().Replace("default-src 'self';", $"default-src 'self'; connect-src 'self' {secure};");
+    }
+}

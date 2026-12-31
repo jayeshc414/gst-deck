@@ -136,7 +136,14 @@ public class TallyTests
     }
     [Theory] [InlineData("TDS on Contract", "Duties & Taxes")] [InlineData("GST Consultancy Fees", "Indirect Expenses")] [InlineData("Rent", "Indirect Expenses")]
     public void Other_ledgers_are_left_alone(string name, string group) => Assert.Null(LedgerRules.Classify(name, [group], "", [.. Rules.AllRates], null));
+}
 
+/// <summary>Runs by itself. It measures the memory of the whole process, so a test beside it would change the answer.</summary>
+[CollectionDefinition("Alone", DisableParallelization = true)] public sealed class Alone;
+
+[Collection("Alone")]
+public class LargeFileTests
+{
     [Fact]
     public void A_large_file_is_read_as_a_stream()
     {

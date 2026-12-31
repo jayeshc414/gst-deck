@@ -27,7 +27,7 @@
     [CascadingParameter] private HttpContext Http { get; set; } = default!;
     [SupplyParameterFromForm] private Model Input { get; set; } = default!;
     private sealed class Model { public string Name { get; set; } = ""; public string UserName { get; set; } = ""; public string Password { get; set; } = ""; public string Again { get; set; } = ""; }
-    protected override async Task OnInitializedAsync() { Input ??= new(); _used = await Users.AnyAsync(); _here = Http.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip); }
+    protected override async Task OnInitializedAsync() { Input ??= new(); _used = await Users.AnyAsync(); _here = OfficeNetwork.IsThisPc(Http); }
     private async Task Go()
     {
         if (_used || !_here) return;

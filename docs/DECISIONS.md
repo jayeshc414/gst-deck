@@ -86,7 +86,10 @@ A deadline extension announced after 31 December 2026 needs a new rules file.
 
 ## Network
 
-- **The app uses HTTP.** A certificate that every office PC trusts needs a choice by the firm. Until then, someone who can listen on the office network could read a password. Use a network that guests cannot join.
+- **Other PCs can use the app only over HTTPS.** On plain HTTP they get the set-up page and nothing else, so a password cannot go unencrypted. The office PC itself can still use `http://localhost:5080`, because that never touches the network.
+- **The app makes its own certificate.** A public certificate needs the internet and a public name, and the app must work without both. The price is one set-up step on each PC.
+- **The certificate can sign only for this PC's names and private network addresses.** Even with a stolen key, nobody could use it to pretend to be the GST portal or a bank. The key is in the data folder, readable only by the user who runs the app on a Mac, and it is not in backups.
+- **A person compares the check code.** The set-up page itself must come over plain HTTP, so someone on the network could swap the file. The code from the office PC shows that.
 - Every page needs a sign-in. The first-setup page opens only on the PC itself.
 - Five wrong passwords lock an account for 10 minutes. Passwords need at least 10 characters.
 - Pages load nothing from other sites.
