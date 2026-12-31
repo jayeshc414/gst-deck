@@ -1,0 +1,17 @@
+@* Books and portal side by side. Only what differs is coloured. *@
+<div class="scroll"><table class="compare"><thead><tr><th></th><th>In the client's books</th><th>In @Where</th><th>Difference</th></tr></thead><tbody>
+@foreach (var (name, a, b, diff, same) in Rows()) { <tr class="@(same ? "" : "differs")"><th scope="row">@name</th><td>@(a.Length > 0 ? a : "–")</td><td>@(b.Length > 0 ? b : "–")</td><td>@(same ? "Same" : diff)</td></tr> }
+</tbody></table></div>
+@code {
+    [Parameter, EditorRequired] public MatchRow M { get; set; } = default!; [Parameter] public string Where { get; set; } = "GSTR-2B";
+    private IEnumerable<(string, string, string, string, bool)> Rows()
+    {
+        var p = M.PortalDoc; var s = p?.Kind == DocKind.CreditNote ? -1 : 1; var both = M.InBooks && p is not null;
+        (string, string, string, string, bool) Text(string n, string a, string b) => (n, M.InBooks ? a : "", p is null ? "" : b, both ? "Different" : "", both && a == b);
+        (string, string, string, string, bool) Amt(string n, decimal? a, decimal? b) => (n, M.InBooks ? Show.Money(a) : "", p is null ? "" : Show.Money(b), both ? Show.Money((a ?? 0) - (b ?? 0)) : "", both && a == b);
+        yield return Text("Supplier GSTIN", M.InBooks && p is not null && M.Gstin.Length == 0 ? "" : M.Gstin, p?.SupplierGstin ?? "");
+        yield return Text("Document number", M.BookNo, p?.DocNo ?? ""); yield return Text("Date", Show.Date(M.BookDate), Show.Date(p?.DocDate));
+        yield return Amt("Taxable value", M.BookTaxable, p?.Taxable * s); yield return Amt("CGST", M.BookCgst, p?.Cgst * s); yield return Amt("SGST", M.BookSgst, p?.Sgst * s); yield return Amt("IGST", M.BookIgst, p?.Igst * s);
+        if (M.BookCess != 0 || p?.Cess is not (null or 0)) yield return Amt("Cess", M.BookCess, p?.Cess * s);
+    }
+}

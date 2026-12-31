@@ -1,0 +1,17 @@
+@* Shows that no tax was lost on the way in. *@
+@foreach (var b in Batches)
+{
+    var t = Totals.Of(b); var warn = Totals.Warnings(b);
+    <div class="card"><div class="item-top"><div><h2>@ImportService.KindName(b.Kind)</h2><p class="muted">@b.File.OriginalName, @b.Rows.ToString("N0") rows. Imported by @b.ImportedBy on @Clock.Show(b.ImportedAt).</p></div>
+        <span class="tag @(t.Balanced ? "green" : "red")" style="margin-left:auto">@(t.Balanced ? "Control totals agree" : "Control totals do not agree")</span></div>
+        @if (warn.Count > 0) { <div class="alert warn"><ul>@foreach (var w in warn) { <li>@w</li> }</ul></div> }
+        @if (Net(t) is { } n) { <div class="proof"><div><b>@Show.Money(n.Read)</b><span>Tax amounts read</span></div><em>=</em><div><b>@Show.Money(n.In)</b><span>In the register</span></div><em>+</em><div><b>@Show.Money(n.Out)</b><span>Left out, with a reason</span></div><em>+</em><div><b class="@(n.Open != 0 ? "late" : "")">@Show.Money(n.Open)</b><span>Waiting for your answer</span></div></div> }
+        <details><summary>See the full proof</summary>
+            @if (t.Rows.Count > 0) { <div class="scroll"><table><thead><tr><th>Item</th><th class="n">Read</th><th class="n">In register</th><th class="n">Left out</th><th class="n">Not classified</th><th class="n">Difference</th><th>Reason</th></tr></thead><tbody>@foreach (var r in t.Rows) { <tr><td>@r.Name</td><td class="n">@Show.Money(r.Read)</td><td class="n">@Show.Money(r.InRegister)</td><td class="n">@Show.Money(r.LeftOut)</td><td class="n">@Show.Money(r.NotClassified)</td><td class="n @(r.Difference != 0 ? "late" : "")">@Show.Money(r.Difference)</td><td>@r.Why</td></tr> }</tbody></table></div> }
+            <ul>@foreach (var s in t.Notes) { <li>@s</li> }</ul></details></div>
+}
+@code {
+    [Parameter] public IEnumerable<ImportBatch> Batches { get; set; } = [];
+    // Ledger rows only: the "All CGST…" rows compare the same money a second time.
+    private static (decimal Read, decimal In, decimal Out, decimal Open)? Net(ControlTotals t) { var r = t.Rows.Where(x => (x.Name.EndsWith("(debit)") || x.Name.EndsWith("(credit)"))).ToList(); return r.Count == 0 ? null : (r.Sum(x => x.Read), r.Sum(x => x.InRegister), r.Sum(x => x.LeftOut), r.Sum(x => x.NotClassified)); }
+}

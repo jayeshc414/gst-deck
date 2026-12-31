@@ -1,0 +1,2 @@
+<div class="blank"><div class="blank-icon"><Icon Name="@Icon" Size="30" /></div><h2>@Title</h2><div>@ChildContent</div></div>
+@code { [Parameter] public string Icon { get; set; } = "file"; [Parameter] public string Title { get; set; } = ""; [Parameter] public RenderFragment? ChildContent { get; set; } }

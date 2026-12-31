@@ -1,0 +1,13 @@
+@page "/clients"
+@inherits PageBase
+@inject ClientService Svc
+<PageTitle>Clients - GST Deck</PageTitle>
+<PageHead Title="Clients"><Sub>Everyone the firm files GST for. Open a client to change details or to start a month.</Sub><ChildContent><label>Find<input @bind="_find" @bind:event="oninput" placeholder="Name or GSTIN" /></label><label class="line" style="padding-bottom:.5rem"><input type="checkbox" @bind="_closed" /> Show closed clients</label>@if (Me.CanWork) { <a class="button main" href="/clients/new">Add client</a> }</ChildContent></PageHead>
+<Paged Items="_all.Where(c => (_closed || c.IsActive) && (c.Name + c.Gstin).Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase)).ToList()" Empty="No clients to show.">
+    <Head><th>Name</th><th>GSTIN</th><th>Files</th><th>State</th><th>Staff</th><th>Contact</th><th>Excel columns saved</th></Head>
+    <Row Context="c"><tr><td><a href="/clients/@c.Id">@c.Name</a> @if (!c.IsActive) { <span class="tag grey">closed</span> }</td><td class="mono">@c.Gstin</td><td>@c.Filer</td><td>@States.Name(c.StateCode)</td><td>@c.AssignedTo?.DisplayName</td><td>@c.Contacts.FirstOrDefault()?.Name @c.Contacts.FirstOrDefault()?.Phone</td><td>@(c.ColumnMapping is null ? "No" : "Yes")</td></tr></Row>
+</Paged>
+@code {
+    private List<Client> _all = []; private bool _closed; private string _find = "";
+    protected override async Task LoadAsync() => _all = await Svc.ListAsync(true);
+}

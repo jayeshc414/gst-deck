@@ -1,0 +1,40 @@
+@page "/clients/new"
+@page "/clients/{Id:int}"
+@inherits PageBase
+@inject ClientService Svc
+@inject UserService Users
+@inject WorkService Works
+@inject NavigationManager Nav
+<PageTitle>Client - GST Deck</PageTitle>
+@if (_c is null) { <p>@(_missing ? "This client does not exist." : "Loading…")</p> }
+else
+{
+    <PageHead Title="@(Id == 0 ? "Add client" : _c.Name)"><Sub>@(Id == 0 ? "The state is read from the GSTIN, and the due dates follow from the state and how often the client files." : $"{_c.Gstin}, {States.Name(_c.StateCode)}")</Sub></PageHead>
+    <Message Error="@Error" Done="@Done" />
+    <div class="card"><div class="form">
+        <label>Name<input @bind="_c.Name" /></label>
+        <label>GSTIN<input class="mono" @bind="_c.Gstin" @bind:event="oninput" maxlength="20" /><span class="@(_c.Gstin.Length > 0 && Gstin.Problem(_c.Gstin) is not null ? "late" : "muted")">@(_c.Gstin.Length == 0 ? "" : Gstin.Problem(_c.Gstin) ?? $"GSTIN is valid. {States.Name(Gstin.StateOf(_c.Gstin))}")</span></label>
+        <label>Files returns<select @bind="_c.Filer"><option value="@FilerType.Monthly">Monthly</option><option value="@FilerType.Quarterly">Quarterly (QRMP)</option></select></label>
+        <label>Assigned staff<select @bind="_c.AssignedToId"><option value="">Nobody</option>@foreach (var u in _users.Where(u => u.Active || u.Id == _c.AssignedToId)) { <option value="@u.Id">@u.Name</option> }</select></label>
+        <label class="wide">Notes<textarea rows="2" @bind="_c.Notes"></textarea></label>
+        @if (Id != 0 && Me.IsAdmin) { <label class="line"><input type="checkbox" @bind="_c.IsActive" /> Active client</label> }
+    </div>
+    <h2 style="margin-top:1.2rem">Contacts</h2>
+    @foreach (var k in _c.Contacts) { <div class="bar"><label>Name<input @bind="k.Name" /></label><label>Role<input @bind="k.Role" /></label><label>Phone<input @bind="k.Phone" /></label><label>Email<input @bind="k.Email" /></label><button class="small" @onclick="() => _c.Contacts.Remove(k)">Remove</button></div> }
+    <button class="small" @onclick="() => _c.Contacts.Add(new())">Add contact</button>
+    @if (Me.CanWork) { <div class="bar" style="margin-top:1rem"><button class="main" disabled="@Busy" @onclick="Save">Save</button><a href="/clients">Back</a></div> }</div>
+    @if (Id != 0)
+    {
+        <div class="card"><h2>Work on a month</h2><p class="muted">Import files, match them and prepare the claim for one month.</p><div class="bar"><label>Month<input type="month" value="@($"{_month:yyyy-MM}")" @onchange="SetMonth" /></label><button class="main" disabled="@Busy" @onclick="Open">Open</button></div>
+            @if (_c.Filer == FilerType.Quarterly) { <p class="muted">This client files every quarter, so any month opens its whole quarter.</p> }</div>
+    }
+}
+@code {
+    [Parameter] public int Id { get; set; }
+    private Client? _c; private bool _missing; private List<UserRow> _users = []; private DateOnly _month = new DateOnly(Clock.Today.Year, Clock.Today.Month, 1).AddMonths(-1);
+    protected override async Task LoadAsync() { _users = await Users.ListAsync(); _c = Id == 0 ? new() : await Svc.GetAsync(Id); _missing = _c is null; }
+    private Task Save() => Run(async () => { var id = await Svc.SaveAsync(_c!, Me); if (Id == 0) Nav.NavigateTo($"/clients/{id}"); else _c = await Svc.GetAsync(Id); }, "Saved.");
+    protected override async Task OnParametersSetAsync() { if (_c is not null && _c.Id != Id) await LoadAsync(); }
+    private void SetMonth(ChangeEventArgs e) { if (DateOnly.TryParseExact($"{e.Value}-01", "yyyy-MM-dd", out var d)) _month = d; }
+    private Task Open() => Run(async () => Nav.NavigateTo($"/work/{await Works.OpenAsync(Id, _month, Me)}"));
+}

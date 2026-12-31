@@ -1,0 +1,56 @@
+@inherits WorkBase
+<Message Error="@Error" Done="@Done" />
+@if (_all.Count == 0) { <div class="card"><Blank Icon="check" Title="@(W.MatchedAt is null ? "Nothing to check yet" : "No exceptions")"><p>@(W.MatchedAt is null ? "Import the purchases first. The app then lists whatever needs a person to look at it." : "The app found nothing that needs a decision.")</p></Blank></div> return; }
+<Explain Title="How to work through this"><p>Each exception is a question for you. The app shows a suggestion but never decides. Choose a kind on the left, read why it matters, and decide each item. If you choose something other than the suggestion, write a short remark so the reviewer can follow it.</p><p><b>Follow up</b> means the credit is held back and stays open. The reviewer must write a remark on it.</p></Explain>
+<div class="split">
+    <div class="kinds">
+        <label class="line"><input type="checkbox" @bind="_left" @bind:after="Fix" /> Only undecided (@_all.Count(f => f.NeedsDecision))</label>
+        @foreach (var g in Shown.GroupBy(f => f.Group).OrderBy(g => Rank(g.Key))) { <h3>@Name(g.Key)</h3> @foreach (var k in g.GroupBy(f => f.Code)) { <button class="@(_code == k.Key ? "on" : "")" @onclick="() => Pick(k.Key)"><span>@Title(k)</span><span class="tag @(k.Any(f => f.NeedsDecision) ? "amber" : "green")">@(k.Any(f => f.NeedsDecision) ? k.Count(f => f.NeedsDecision) : "done")</span></button> } }
+    </div>
+    <div>
+        @if (_code.Length == 0) { <div class="card"><Blank Icon="check" Title="Everything is decided"><p>Go on to review.</p><a class="button main" href="/work/@W.Id/review">Go to review</a></Blank></div> }
+        else
+        {
+            var help = Guide.For(_code); var items = Shown.Where(f => f.Code == _code).ToList(); var choices = Decisions.For(_code);
+            <div class="card"><h2>@Title(items.Count > 0 ? items : _all.Where(f => f.Code == _code))</h2><div class="why"><div><h3>Why it matters</h3><p>@help.Why</p></div><div><h3>What to do</h3><p>@help.Do</p></div></div></div>
+            @if (CanEdit && items.Count > 1) { <div class="bar"><button class="small" @onclick="() => { if (_sel.Count > 0) _sel.Clear(); else _sel = items.Select(f => f.Id).ToHashSet(); }">@(_sel.Count > 0 ? "Clear ticks" : $"Tick all {items.Count}")</button><span class="muted">Tick several to decide them together.</span></div> }
+            @foreach (var f in items.Take(_max))
+            {
+                <div class="item @(f.NeedsDecision ? "" : "done") @(_sel.Contains(f.Id) ? "on" : "")">
+                    <div class="item-top">@if (CanEdit) { <input type="checkbox" checked="@_sel.Contains(f.Id)" @onchange="() => { if (!_sel.Remove(f.Id)) _sel.Add(f.Id); }" aria-label="@($"Tick {f.DocNo}")" /> }
+                        <div class="grow"><h3>@(f.Party.Length > 0 ? f.Party : "No supplier name")</h3><div class="muted">@f.DocNo@(f.Date is null ? "" : $", {Show.Date(f.Date)}") <span class="mono">@f.Gstin</span></div></div><div class="amt">@Show.Money(f.Amount)<div class="muted">tax</div></div></div>
+                    <p>@f.Reason</p>
+                    @if (Match(f) is { } m) { <details><summary>Compare books and @(f.Source == PortalSource.Ims ? "IMS" : "GSTR-2B")</summary><Compare M="m" Where="@(f.Source == PortalSource.Ims ? "IMS" : "GSTR-2B")" /></details> }
+                    @if (f.Code == "UNPAID_180" && CanEdit) { <div class="bar"><label>Paid on<input type="date" @onchange='e => _paid = DateOnly.TryParse($"{e.Value}", CultureInfo.InvariantCulture, out var d) ? d : null' /></label><button class="small" disabled="@Busy" @onclick="() => Pay(f)">Save payment date</button></div> }
+                    @if (f.NeedsDecision || _edit == f.Id) { @if (CanEdit) { <div class="choices">@foreach (var c in choices) { <button class="small @(c == f.Suggested ? "tip-pick" : "")" disabled="@Busy" @onclick="() => Ask(c, [f.Id], f.Suggested)">@Decisions.Label(c)@(c == f.Suggested ? " (suggested)" : "")</button> }</div> } else { <span class="tag amber">Not decided</span> } }
+                    else { <p><span class="tag @(f.Decision == Decision.FollowUp ? "blue" : "green")">@Decisions.Label(f.Decision)</span> <span class="muted">by @f.DecidedBy. @f.Remark</span> @if (CanEdit) { <button class="link" @onclick="() => _edit = f.Id">Change</button> }</p> }
+                    @if (f.ReviewerRemark.Length > 0) { <p class="muted"><b>Reviewer @f.ReviewerRemarkBy:</b> @f.ReviewerRemark</p> }
+                    @if (_pick is { } pk && _for.Count == 1 && _for.Contains(f.Id)) { @AskBox(pk) }
+                </div>
+            }
+            @if (items.Count > _max) { <button @onclick="() => _max += 100">Show more (@(items.Count - _max) left)</button> }
+            @if (_sel.Count > 0 && CanEdit) { <div class="card sticky"><b>@_sel.Count ticked. Choose for all of them:</b><div class="choices">@foreach (var c in choices) { <button class="small" disabled="@Busy" @onclick="() => Ask(c, [.. _sel], null)">@Decisions.Label(c)</button> }</div>@if (_pick is { } pk && _for.Count > 1) { @AskBox(pk) }</div> }
+        }
+    </div>
+</div>
+@code {
+    private List<FindingRow> _all = []; private Dictionary<string, MatchRow> _m = []; private string _code = "", _remark = ""; private bool _left; private HashSet<long> _sel = []; private List<long> _for = []; private Decision? _pick; private long _edit; private int _max = 100; private DateOnly? _paid;
+    private IEnumerable<FindingRow> Shown => _all.Where(f => !_left || f.NeedsDecision);
+    protected override async Task LoadAsync()
+    {
+        _all = await Works.FindingsAsync(W.Id); _m = [];
+        foreach (var s in new[] { PortalSource.Gstr2b, PortalSource.Ims }) foreach (var m in await Recon.MatchesAsync(W.Id, s)) _m[$"{s}|{m.Key}"] = m;
+        _sel.Clear(); _pick = null; _edit = 0; Fix();
+    }
+    // Stay on this kind while it has items; otherwise go to the next kind that needs a decision.
+    private void Fix() { if (_code.Length > 0 && Shown.Any(f => f.Code == _code)) return; Pick(Shown.OrderBy(f => f.NeedsDecision ? 0 : 1).ThenBy(f => Rank(f.Group)).FirstOrDefault()?.Code ?? ""); }
+    private void Pick(string c) { _code = c; _sel.Clear(); _pick = null; _edit = 0; _max = 100; }
+    private MatchRow? Match(FindingRow f) => f.Source is { } s && f.Key.IndexOf('|') is var i and > 0 && _m.TryGetValue($"{s}|{f.Key[(i + 1)..]}", out var m) && m.InBooks && m.PortalDoc is not null ? m : null;
+    private static string Title(IEnumerable<FindingRow> k) => k.Select(f => f.Title).Distinct().Count() == 1 ? k.First().Title : k.First().Code switch { "S17_5" => "May be blocked credit", "RATE_OLD" => "Old GST rate", "RATE_UNUSUAL" => "Unusual GST rate", "TAX_TYPE" => "Wrong type of tax", "DATE" => "Dates to check", "INVOICE_NUMBER" => "Invoice number to check", "DUPLICATE" => "Possible duplicates", _ => k.First().Title };
+    private static int Rank(FindingGroup g) => g switch { FindingGroup.Match => 0, FindingGroup.Eligibility => 1, FindingGroup.Ims => 2, _ => 3 };
+    private static string Name(FindingGroup g) => g switch { FindingGroup.Match => "Books against GSTR-2B", FindingGroup.Eligibility => "Can it be claimed?", FindingGroup.Ims => "IMS", _ => "Entries in the books" };
+    private void Ask(Decision c, List<long> ids, Decision? suggested) { (_pick, _for, _remark) = (c, ids, ""); if (c == suggested) _ = InvokeAsync(Save); }
+    private RenderFragment<Decision> AskBox => c => @<div class="bar"><label class="grow">Remark for "@Decisions.Label(c)"<input @bind="_remark" placeholder="Why did you choose this?" /></label><button class="main" disabled="@Busy" @onclick="Save">Save</button><button @onclick="() => _pick = null">Cancel</button></div>;
+    private async Task Save() { await Act(() => Works.DecideAsync(W.Id, _for, _pick!.Value, _remark, Me), "Decision saved."); StateHasChanged(); }
+    private Task Pay(FindingRow f) => Act(async () => { if (_paid is null) throw new UserException("Choose the date on which the full amount was paid."); await Imports.SetPaymentDateAsync(W.Id, [.. f.Lines], _paid, Me); _paid = null; }, "Payment date saved, and the month was matched again.");
+}

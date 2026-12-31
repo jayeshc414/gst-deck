@@ -1,7 +1,74 @@
-﻿@page "/"
-
-<PageTitle>Home</PageTitle>
-
-<h1>Hello, world!</h1>
-
-Welcome to your new app.
+@page "/"
+@inherits PageBase
+@inject Board Boards
+@inject WorkService Works
+@inject NavigationManager Nav
+<PageTitle>Status board - GST Deck</PageTitle>
+<PageHead Title="Status board"><Sub>Where every client stands for <b>@Show.Month(_month)</b>, and what is due next.</Sub>
+    <ChildContent><button @onclick="() => Move(-1)" aria-label="Earlier month">◀</button><button @onclick="() => Move(1)" aria-label="Later month">▶</button>
+        <label>Find a client<input @bind="_find" @bind:event="oninput" placeholder="Name or GSTIN" /></label><label class="line" style="padding-bottom:.5rem"><input type="checkbox" @bind="_mine" /> Only my clients</label></ChildContent></PageHead>
+<Message Error="@Error" Done="@Done" />
+@if (_rows is null) { <p>@(Busy ? "Loading…" : "")</p> }
+else if (_rows.Count == 0)
+{
+    <div class="card"><Blank Icon="clients" Title="Welcome to GST Deck"><p>Start by adding a client. Then open a month and import that client's purchases. The app guides you from there.</p>
+        <p>@if (Me.CanWork) { <a class="button main" href="/clients/new">Add the first client</a> } <a class="button" href="/help">See how a month works</a></p></Blank></div>
+}
+else
+{
+    var late = PendingShown.Where(i => i.DaysLeft < 0 && !i.Optional).ToList(); var soon = PendingShown.Where(i => i.DaysLeft is >= 0 and <= 7 && !i.Optional).ToList(); var review = Mine.Count(r => At(r) == Stage.InReview);
+    @if (late.Count > 0) { <div class="alert bad"><b>@late.Count return@(late.Count == 1 ? " is" : "s are") overdue.</b> The oldest is @Board.Name(late[0].Return) of @late[0].Client, due @Show.Date(late[0].Due). <a href="#due">See the list</a></div> }
+    @if (soon.Count > 0) { <div class="alert warn"><b>@soon.Count due in the next 7 days.</b> Next is @Board.Name(soon[0].Return) of @soon[0].Client on @Show.Date(soon[0].Due).</div> }
+    @if (review > 0 && Me.CanReview) { <div class="alert info"><b>@review client@(review == 1 ? " is" : "s are") waiting for a reviewer.</b> <button class="link" @onclick="() => _stage = Stage.InReview">Show them</button></div> }
+    <div class="tiles">
+        @foreach (var s in Enum.GetValues<Stage>()) { <button class="tile @(_stage == s ? "on" : "")" aria-pressed="@(_stage == s ? "true" : "false")" @onclick="() => _stage = _stage == s ? null : s"><b>@Mine.Count(r => At(r) == s)</b><span class="label">@Show.Stage(s)</span><span>@StageHelp(s)</span></button> }
+    </div>
+    @if (_file is { } f)
+    {
+        <div class="card"><h2>@Board.Name(f.Return) for @Show.Month(f.Month): @f.Client</h2>
+            <p class="muted">Enter what was filed on the portal. File it there first, because GST Deck does not file anything.</p>
+            <div class="bar"><label>Filed on<input type="date" @bind="_on" /></label><label>@(f.Return == ReturnType.Pmt06 ? "Challan number (CPIN or CIN)" : "ARN")<input @bind="_arn" size="26" /></label>
+                <button class="main" disabled="@Busy" @onclick="SaveFiling">Save</button><button @onclick="() => _file = null">Cancel</button></div>
+            @if (f.Filed is not null && Me.CanReview) { <div class="bar"><label>Reason to remove this record<input @bind="_why" size="40" /></label><ConfirmButton Text="Remove record" Question="Remove this filing record?" OnYes="RemoveFiling" /></div> }
+        </div>
+    }
+    <Paged Items="Shown" Empty="@(_rows.Count == 0 ? "No clients yet. Add them under Clients." : "No client fits these choices.")">
+        <Head><th>Client</th><th>Period</th><th>Staff</th><th>Progress</th><th>Data received</th><th class="n">Open exceptions</th><th>GSTR-1 / IFF</th><th>GSTR-3B / PMT-06</th><th></th></Head>
+        <Row Context="r">
+            <tr><td><a href="/clients/@r.Client.Id">@r.Client.Name</a><div class="muted mono">@r.Client.Gstin</div></td><td class="nw">@r.Period.Label<div class="muted">@r.Period.Filer</div></td><td>@(r.Client.AssignedTo?.DisplayName ?? "Nobody")</td>
+                <td><span class="tag @Show.StageColour(At(r))">@Show.Stage(At(r))</span><div class="meter" style="margin-top:.4rem" aria-hidden="true">@for (var i = 1; i < 5; i++) { <i class="@((int)At(r) >= i ? "ok" : "")"></i> }</div></td><td class="nw">@(r.Work?.DataReceivedOn is { } on ? Show.Date(on) : "Waiting")</td><td class="n">@(r.Work is null ? "" : r.Open)</td>
+                <td>@Due(r.For(ReturnType.Gstr1) ?? r.For(ReturnType.Iff))</td><td>@Due(r.For(ReturnType.Gstr3b) ?? r.For(ReturnType.Pmt06))</td>
+                <td><button class="small main" disabled="@Busy" @onclick="() => Open(r)">Open</button></td></tr>
+        </Row>
+    </Paged>
+    <h2 id="due" style="margin-top:1.6rem">Still to file, soonest first</h2><p class="muted">After you file on the GST portal, record the date and ARN here. The return then leaves this list.</p>
+    <Paged Items="PendingShown" Empty="Nothing is pending.">
+        <Head><th>Due date</th><th></th><th>Return</th><th>For</th><th>Client</th><th>Staff</th><th></th></Head>
+        <Row Context="i">
+            <tr><td class="nw">@Show.Date(i.Due) @if (i.Extended) { <span class="tag blue">extended</span> }</td><td class="nw">@Left(i)</td><td class="nw">@Board.Name(i.Return)</td><td class="nw">@Show.Month(i.Month)</td><td>@i.Client</td><td>@i.Staff</td><td><button class="small" @onclick="() => Choose(i)">Record filing</button></td></tr>
+        </Row>
+    </Paged>
+}
+@code {
+    [SupplyParameterFromQuery] private string? Month { get; set; }
+    private DateOnly _month; private bool _mine; private string _find = "", _arn = "", _why = ""; private Stage? _stage; private DueItem? _file; private DateOnly _on;
+    private List<BoardRow>? _rows; private List<DueItem> _pending = [];
+    private static Stage At(BoardRow r) => r.Work?.Stage ?? Stage.NotStarted;
+    private IEnumerable<BoardRow> Mine => _rows!.Where(r => !_mine || r.Client.AssignedToId == Me.Id);
+    private List<BoardRow> Shown => Mine.Where(r => (_stage is null || At(r) == _stage) && (r.Client.Name.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase) || r.Client.Gstin.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
+    private List<DueItem> PendingShown => _pending.Where(i => (!_mine || i.StaffId == Me.Id) && i.Client.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    private static string StageHelp(Stage s) => s switch { Stage.NotStarted => "Waiting for files", Stage.DataReceived => "Files are in", Stage.Working => "Staff are matching", Stage.InReview => "With the reviewer", _ => "Approved, ready to file" };
+    protected override async Task LoadAsync()
+    {
+        _month = Month is { } m && DateOnly.TryParseExact(m + "-01", "yyyy-MM-dd", out var d) ? d : new DateOnly(Clock.Today.Year, Clock.Today.Month, 1).AddMonths(-1);
+        await Run(Load);
+    }
+    private async Task Load() => (_rows, _pending) = await Boards.GetAsync(_month);
+    private Task Move(int n) { _month = _month.AddMonths(n); _file = null; return Run(Load); }
+    private RenderFragment Left(DueItem i) => i.DaysLeft < 0 ? i.Optional ? @<span class="muted">date passed</span> : @<span class="tag red">@(-i.DaysLeft) days late</span> : @<span class="tag @(i.DaysLeft <= 3 ? "amber" : "grey")">@(i.DaysLeft == 0 ? "today" : $"{i.DaysLeft} days left")</span>;
+    private RenderFragment Due(DueItem? i) => @<text>@if (i is not null) { <button class="link nw" @onclick="() => Choose(i)">@(i.Filed is { } f ? $"Filed {Show.Date(f.FiledOn)}" : $"Due {Show.Date(i.Due)}")</button> <div class="muted mono">@(i.Filed?.Arn ?? (i.Return is ReturnType.Gstr1 or ReturnType.Gstr3b ? "" : Board.Name(i.Return)))</div> }</text>;
+    private void Choose(DueItem i) => (_file, _on, _arn, _why) = (i, i.Filed?.FiledOn ?? Clock.Today, i.Filed?.Arn ?? "", "");
+    private Task SaveFiling() => Run(async () => { var f = _file!; await Works.RecordFilingAsync(f.ClientId, f.Return, f.Month, _on, _arn, Me); _file = null; await Load(); }, "Filing saved.");
+    private Task RemoveFiling() => Run(async () => { await Works.RemoveFilingAsync(_file!.Filed!.Id, _why, Me); _file = null; await Load(); }, "Filing record removed.");
+    private Task Open(BoardRow r) => Run(async () => Nav.NavigateTo($"/work/{await Works.OpenAsync(r.Client.Id, _month, Me)}"));
+}

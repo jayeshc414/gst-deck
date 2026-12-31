@@ -1,0 +1,36 @@
+@page "/login"
+@layout PlainLayout
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@inject SignInManager<AppUser> Sign
+@inject UserService Users
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Identity
+<PageTitle>Sign in - GST Deck</PageTitle>
+<div class="card">
+    <h1>Sign in</h1>
+    <Message Error="@_error" />
+    <EditForm Model="Input" method="post" OnValidSubmit="Go" FormName="login">
+        <label>User name<InputText @bind-Value="Input.Name" autocomplete="username" autofocus /></label><br />
+        <label>Password<InputText @bind-Value="Input.Password" type="password" autocomplete="current-password" /></label><br />
+        <button class="main">Sign in</button>
+    </EditForm>
+    <p class="muted">Forgot your password? Ask your admin to reset it.</p>
+</div>
+@code {
+    private string _error = "";
+    [SupplyParameterFromForm] private Model Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    protected override void OnInitialized() => Input ??= new();
+    private sealed class Model { public string Name { get; set; } = ""; public string Password { get; set; } = ""; }
+    private async Task Go()
+    {
+        var name = (Input.Name ?? "").Trim(); var u = await Sign.UserManager.FindByNameAsync(name);
+        // A closed user gets the same answer as a wrong password.
+        var r = u is { IsActive: true } ? await Sign.PasswordSignInAsync(u, Input.Password ?? "", false, lockoutOnFailure: true) : SignInResult.Failed;
+        var who = new Actor(u?.Id ?? "", u?.DisplayName ?? name[..Math.Min(name.Length, 100)], []);
+        await Users.LogAsync(who, r.Succeeded ? "Signed in" : r.IsLockedOut ? "Sign-in refused: too many tries" : "Sign-in failed", "");
+        if (!r.Succeeded) { _error = r.IsLockedOut ? "Too many wrong tries. Wait 10 minutes, or ask your admin to reset the password." : "The user name or password is wrong."; return; }
+        Nav.NavigateTo(ReturnUrl is { } to && to.StartsWith('/') && !to.StartsWith("//") && !to.StartsWith("/\\") ? to : "/", forceLoad: true);
+    }
+}

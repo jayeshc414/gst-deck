@@ -1,9 +1,36 @@
-﻿@inherits LayoutComponentBase
-
-@Body
-
-<div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
-    <span class="dismiss">🗙</span>
+@inherits LayoutComponentBase
+<a class="skip" href="#content">Skip to the page</a>
+<div class="shell">
+    <aside class="side">
+        <a class="brand" href="/"><img src="@Assets["icon.svg"]" alt="" width="30" height="30" /> GST Deck</a>
+        <nav aria-label="Main">
+            <NavLink href="/" Match="NavLinkMatch.All"><Icon Name="board" /> Status board</NavLink>
+            <NavLink href="/clients"><Icon Name="clients" /> Clients</NavLink>
+            <NavLink href="/rules"><Icon Name="rules" /> Rules and due dates</NavLink>
+            <NavLink href="/audit"><Icon Name="history" /> History</NavLink>
+            <AuthorizeView Roles="Admin">
+                <span class="side-head">Admin</span>
+                <NavLink href="/users"><Icon Name="users" /> Users</NavLink>
+                <NavLink href="/settings"><Icon Name="settings" /> Settings</NavLink>
+                <NavLink href="/backup"><Icon Name="backup" /> Backup</NavLink>
+            </AuthorizeView>
+        </nav>
+        <nav class="low" aria-label="Help"><NavLink href="/help"><Icon Name="help" /> Help and GST terms</NavLink></nav>
+        <AuthorizeView>
+            <Authorized Context="a">
+                <div class="who"><div><b>@AppClaims.Actor(a.User).Name</b><span>@string.Join(", ", AppClaims.Actor(a.User).RoleNames)</span></div>
+                    <a href="/account">Password</a><form method="post" action="/logout"><AntiforgeryToken /><button class="link">Sign out</button></form></div>
+            </Authorized>
+        </AuthorizeView>
+    </aside>
+    <main id="content">
+        <ErrorBoundary @ref="_errors">
+            <ChildContent>@Body</ChildContent>
+            <ErrorContent><div class="alert bad">Something went wrong and this step may not be finished. Work you saved before is safe. <button class="small" @onclick="() => _errors?.Recover()">Try again</button></div></ErrorContent>
+        </ErrorBoundary>
+    </main>
 </div>
+@code {
+    private ErrorBoundary? _errors;
+    protected override void OnParametersSet() => _errors?.Recover();
+}

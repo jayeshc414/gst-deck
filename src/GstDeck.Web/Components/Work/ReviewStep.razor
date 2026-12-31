@@ -1,0 +1,35 @@
+@inherits WorkBase
+<Message Error="@Error" Done="@Done" />
+<div class="two"><div>
+    @if (W.Stage < Stage.InReview)
+    {
+        <div class="card"><h2>Ready to send for review?</h2><ul class="steps">
+            @foreach (var s in _stops) { <li><span class="dot" style="background:var(--bad-b);color:var(--bad)">!</span><div><b>Must be done first</b>@s</div></li> }
+            @foreach (var s in _warn) { <li><span class="dot warn">?</span><div><b>Please check</b>@s</div></li> }
+            @if (_stops.Count == 0) { <li><span class="dot ok"><Icon Name="check" Size="15" /></span><div><b>Files are imported and the control totals agree</b><span class="muted">It can go to a reviewer.</span></div></li> }</ul>
+            @if (Me.CanWork) { <ConfirmButton Class="main" Text="Send for review" Question="Send it? Nobody can change it until it is approved or sent back." Disabled="@(Busy || _stops.Count > 0)" OnYes='() => Act(() => Works.SubmitAsync(W.Id, Me), "Sent for review.")' /> }</div>
+    }
+    else
+    {
+        var bare = _open.Count(f => f.ReviewerRemark.Length == 0);
+        <div class="card"><h2>@(W.Stage == Stage.Reviewed ? "Approved" : "Reviewer's check")</h2>
+            @if (W.Stage == Stage.InReview) { <p>@(_open.Count == 0 ? "No exception is open." : $"{_open.Count} exceptions are still open or being followed up. Write a remark on each before you approve.") The decided ones are under <a href="/work/@W.Id/exceptions">Exceptions</a>.</p> }
+            @if (_warn.Count > 0) { <div class="alert warn"><ul>@foreach (var s in _warn) { <li>@s</li> }</ul></div> }
+            @if (_open.Count > 0)
+            {
+                @if (W.Stage == Stage.InReview && Me.CanReview) { <div class="bar"><button class="small" @onclick="() => { if (_sel.Count > 0) _sel.Clear(); else _sel = _open.Where(f => f.ReviewerRemark.Length == 0).Select(f => f.Id).ToHashSet(); }">@(_sel.Count > 0 ? "Clear ticks" : "Tick all without a remark")</button><label class="grow">Remark for the ticked rows<input @bind="_remark" /></label><button class="main" disabled="@(Busy || _sel.Count == 0)" @onclick="Remark">Save remark</button></div> }
+                <Paged Items="_open"><Head><th></th><th>Exception</th><th>Supplier and document</th><th class="n">Tax</th><th>Staff decision</th><th>Reviewer remark</th></Head>
+                    <Row Context="f"><tr class="@(_sel.Contains(f.Id) ? "on" : "")"><td>@if (W.Stage == Stage.InReview && Me.CanReview) { <input type="checkbox" checked="@_sel.Contains(f.Id)" @onchange="() => { if (!_sel.Remove(f.Id)) _sel.Add(f.Id); }" aria-label="@($"Tick {f.DocNo}")" /> }</td><td class="reason"><b>@f.Title</b><div class="muted">@f.Reason</div></td><td>@f.Party<div class="muted">@f.DocNo</div></td><td class="n">@Show.Money(f.Amount)</td><td>@Decisions.Label(f.Decision)<div class="muted">@f.Remark</div></td><td>@if (f.ReviewerRemark.Length > 0) { @f.ReviewerRemark } else { <span class="tag amber">Needed</span> }</td></tr></Row></Paged>
+            }
+            @if (W.Stage == Stage.InReview && Me.CanReview) { <div class="bar"><label class="grow">Note with the approval (optional)<input @bind="_note" /></label><ConfirmButton Class="main" Text="Approve" Question="Approve and lock this month?" Disabled="@(Busy || bare > 0)" OnYes='() => Act(() => Works.ApproveAsync(W.Id, _note, Me), "Approved.")' /></div> @if (bare > 0) { <p class="muted">@bare still need a remark, so it cannot be approved yet.</p> } }
+            @if (W.Stage == Stage.InReview && !Me.CanReview) { <p class="muted"><Icon Name="lock" Size="16" /> Only a reviewer can approve or send it back.</p> }</div>
+        @if (Me.CanReview) { <div class="card"><h2>@(W.Stage == Stage.Reviewed ? "Open it again" : "Send it back")</h2><p class="muted">Staff can then change it, and it must be reviewed again.</p><div class="bar"><label class="grow">Reason<input @bind="_back" placeholder="What needs to change?" /></label><button disabled="@Busy" @onclick='() => Act(async () => { await Works.SendBackAsync(W.Id, _back, Me); _back = ""; }, "Sent back to staff.")'>@(W.Stage == Stage.Reviewed ? "Open again" : "Send back")</button></div></div> }
+    }
+</div>
+<div class="card"><h2>Excel workbook</h2><p>One file with everything for this month:</p><ul class="muted"><li>Summary and ITC register</li><li>Reconciliation with reasons</li><li>Exceptions, decisions and remarks</li><li>Supplier follow-up list</li><li>IMS actions and control totals</li></ul>
+    <a class="button main" href="/download/export/@W.Id" download><Icon Name="down" Size="18" /> Download Excel</a>@if (W.Stage != Stage.Reviewed) { <p class="muted" style="margin-top:.6rem">This month is not approved yet, and the file says so.</p> }</div></div>
+@code {
+    private List<string> _stops = [], _warn = []; private List<FindingRow> _open = []; private HashSet<long> _sel = []; private string _remark = "", _note = "", _back = "";
+    protected override async Task LoadAsync() { (_stops, _warn) = await Works.CheckReadyAsync(W.Id); _open = (await Works.FindingsAsync(W.Id)).Where(f => f.IsOpen).ToList(); _sel.Clear(); }
+    private Task Remark() => Act(async () => { await Works.ReviewerRemarkAsync(W.Id, [.. _sel], _remark, Me); _remark = ""; }, "Remark saved.");
+}

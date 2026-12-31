@@ -1,0 +1,58 @@
+@inherits WorkBase
+@inject RuleService Rules
+@if (!_on) { <div class="card"><Blank Icon="check" Title="IMS was not in use for this month"><p>IMS began on the portal in October 2024. Go on to GSTR-2B.</p></Blank></div> return; }
+<Explain Title="What this step does" Open="@(_file is null)">
+    <p>Suppliers' invoices arrive in <Term Name="IMS" /> before they reach <Term Name="GSTR-2B" />. Checking them now lets you stop a wrong invoice early.</p>
+    <ol><li>Download the IMS file from the GST portal and import it here.</li><li>The app matches each record with the books and suggests an action. You decide.</li><li>Take the same actions on the portal. The app cannot do that for you.</li><li>Recompute GSTR-2B on the portal if you changed anything after it was generated, then mark this step done.</li></ol>
+    <p><b>Leaving a record alone on the portal counts as accepting it.</b></p></Explain>
+<Message Error="@Error" Done="@Done" />
+@if (_file is null || _again)
+{
+    @if (CanEdit) { <div class="card"><h2>Import the IMS file</h2><p>Use the file exactly as you downloaded it: JSON, Excel or zip.</p><Upload Text="Choose IMS file" Accept=".json,.xlsx,.xls,.zip" Url="@($"/api/upload/{W.Id}/Ims")" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
+    else if (_file is null) { <div class="card"><p>No IMS file was imported for this month.</p></div> }
+}
+@if (_file is not null)
+{
+    var left = _rows.Count(m => !_dec.ContainsKey(m.Key));
+    <div class="tiles">
+        <button class="tile @(_show == "" ? "on" : "")" @onclick='() => Pick("")'><b>@_rows.Count</b><span class="label">All records</span><span>In the IMS file</span></button>
+        <button class="tile @(_show == "left" ? "on" : "")" @onclick='() => Pick("left")'><b>@left</b><span class="label">To decide</span><span>Nobody has chosen yet</span></button>
+        @foreach (var a in new[] { ImsAction.Accept, ImsAction.Reject, ImsAction.Pending }) { <button class="tile @(_show == a.ToString() ? "on" : "")" @onclick="() => Pick(a.ToString())"><b>@_dec.Values.Count(d => d.Action == a && _rows.Any(m => m.Key == d.Key))</b><span class="label">@a</span><span>@(a == ImsAction.Accept ? "ITC flows to GSTR-2B" : a == ImsAction.Reject ? "ITC is refused" : "Kept for later")</span></button> }
+    </div>
+    @if (left == 0 && _rows.Count > 0)
+    {
+        <div class="card"><h2>@(W.ImsDoneAt is null ? "Now do it on the GST portal" : "Done on the portal")</h2>
+            @if (W.ImsDoneAt is { } t) { <p>@W.ImsDoneBy marked this done on @Clock.Show(t).</p> @if (CanEdit) { <button class="small" @onclick="() => Act(() => Works.SetImsDoneAsync(W.Id, false, Me))">Not done after all</button> } }
+            else { <p>Take these actions in IMS on the portal. Start with reject and pending, because a record left alone counts as accepted. Then recompute GSTR-2B if it was already generated.</p>
+                @foreach (var a in new[] { ImsAction.Reject, ImsAction.Pending, ImsAction.Accept }) { var g = _rows.Where(m => _dec[m.Key].Action == a).ToList(); if (g.Count > 0) { <details open="@(a != ImsAction.Accept)"><summary>@a: @g.Count</summary><ul>@foreach (var m in g) { <li>@m.Supplier, <span class="mono">@m.PortalDoc!.DocNo</span>, @Show.Date(m.PortalDoc.DocDate), tax @Show.Money(m.PortalDoc.Tax)</li> }</ul></details> } }
+                @if (CanEdit) { <button class="main" disabled="@Busy" @onclick='() => Act(() => Works.SetImsDoneAsync(W.Id, true, Me), "Marked done. Next, download GSTR-2B and import it.")'>I have done this on the portal</button> } }</div>
+    }
+    <div class="head"><div class="grow"><h2>Records</h2><p class="muted">Tick one or more, then choose an action below. Open "Compare" to see books and IMS side by side.</p></div><div class="acts"><label>Find<input @bind="_find" @bind:event="oninput" placeholder="Supplier or number" /></label><button @onclick="All">@(_sel.Count > 0 ? "Clear ticks" : "Tick all shown")</button>@if (CanEdit && !_again) { <button @onclick="() => _again = true">Import a newer file</button> }</div></div>
+    <Paged Items="View" Empty="No records here."><Head><th></th><th>Supplier</th><th>Document</th><th class="n">Taxable</th><th class="n">Tax</th><th>Match with books</th><th>Suggestion</th><th>Your decision</th></Head>
+        <Row Context="m">@{ var p = m.PortalDoc!; var s = p.Kind == DocKind.CreditNote ? -1 : 1; _dec.TryGetValue(m.Key, out var d); }
+            <tr class="@(_sel.Contains(m.Id) ? "on" : "")"><td><input type="checkbox" checked="@_sel.Contains(m.Id)" @onchange="() => Tick(m.Id)" aria-label="@($"Tick {p.DocNo}")" /></td><td>@m.Supplier<div class="muted mono">@p.SupplierGstin</div></td><td>@p.DocNo<div class="muted">@Kind(p.Kind), @Show.Date(p.DocDate)</div></td><td class="n">@Show.Money(p.Taxable * s)</td><td class="n">@Show.Money(p.Tax * s)</td>
+                <td class="reason"><span class="tag @Show.MatchColour(m.Category)">@ExportService.Category(m.Category, "IMS")</span><div class="muted">@m.Reason</div>@if (m.InBooks) { <button class="link" @onclick="() => _open = _open == m.Id ? 0 : m.Id">@(_open == m.Id ? "Hide" : "Compare")</button> }</td><td class="reason"><b>@ExportService.Act(m.Suggested)</b><div class="muted">@Short(m)</div></td>
+                <td>@if (d is null) { <span class="tag amber">To decide</span> } else { <span class="tag @(d.Action == ImsAction.Accept ? "green" : d.Action == ImsAction.Reject ? "red" : "blue")">@d.Action</span><div class="muted">@d.DecidedBy @d.Remark</div> }</td></tr>
+            @if (_open == m.Id) { <tr class="open-row"><td></td><td colspan="7"><Compare M="m" Where="IMS" /></td></tr> }</Row></Paged>
+    @if (_sel.Count > 0 && CanEdit) { <div class="card sticky" style="margin-top:1rem"><b>@_sel.Count ticked</b><div class="bar"><label class="grow">Remark (needed to reject)<input @bind="_remark" /></label>
+        <button class="main" disabled="@Busy" @onclick="() => Decide(ImsAction.Accept)">Accept</button><button disabled="@Busy" @onclick="() => Decide(ImsAction.Pending)">Keep pending</button><button class="danger" disabled="@Busy" @onclick="() => Decide(ImsAction.Reject)">Reject</button><button disabled="@Busy" @onclick="() => Decide(ImsAction.NoAction)">Clear the decision</button></div></div> }
+    var gone = _none.Count; if (gone > 0) { <div class="card" style="margin-top:1rem"><details><summary>@gone purchases in books are not in IMS</summary><p class="muted">The supplier may not have reported them yet. They are checked again with GSTR-2B.</p><ul>@foreach (var m in _none) { <li>@m.Supplier, @m.BookNo, tax @Show.Money(m.BookTax). @m.Reason.</li> }</ul></details></div> }
+    <Proof Batches="[_file]" />
+}
+@code {
+    private bool _on = true, _again; private ImportBatch? _file; private List<MatchRow> _rows = [], _none = []; private Dictionary<string, ImsDecision> _dec = []; private HashSet<long> _sel = []; private string _show = "", _find = "", _remark = ""; private long _open;
+    protected override async Task LoadAsync()
+    {
+        _on = (await Rules.GetAsync()).ImsActive(W.Period.LastMonth); _file = (await Imports.CurrentAsync(W.Id)).FirstOrDefault(b => b.Kind == FileKind.Ims);
+        var all = await Recon.MatchesAsync(W.Id, PortalSource.Ims); _rows = all.Where(m => m.PortalDoc is not null).ToList(); _none = all.Where(m => m.Category == MatchCategory.MissingInPortal).ToList(); _dec = await Recon.ImsDecisionsAsync(W.Id); _sel.Clear();
+    }
+    private List<MatchRow> View => _rows.Where(m => (_show == "" || (_show == "left" ? !_dec.ContainsKey(m.Key) : _dec.TryGetValue(m.Key, out var d) && d.Action.ToString() == _show)) && $"{m.Supplier} {m.PortalDoc!.DocNo} {m.Gstin}".Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+    // The reason for the match stands in the column before, so it is not repeated.
+    private static string Short(MatchRow m) => m.Category is MatchCategory.Probable or MatchCategory.ValueMismatch && m.Reason.Length > 0 ? m.SuggestedReason.Replace(m.Reason + ".", "").Replace(m.Reason, "").Replace("  ", " ").Trim() : m.SuggestedReason;
+    private void Pick(string s) { _show = s; _sel.Clear(); }
+    private void Tick(long id) { if (!_sel.Remove(id)) _sel.Add(id); }
+    private void All() { if (_sel.Count > 0) _sel.Clear(); else _sel = View.Select(m => m.Id).ToHashSet(); }
+    private Task Import(int id) => Act(async () => { await Imports.ImportPortalAsync(id, Me); _again = false; }, "IMS file imported and matched with the books.");
+    private Task Decide(ImsAction a) => Act(async () => { await Works.DecideImsAsync(W.Id, [.. _sel], a, _remark, Me); _remark = ""; }, "Decision saved.");
+    public static string Kind(DocKind k) => k switch { DocKind.CreditNote => "Credit note", DocKind.DebitNote => "Debit note", DocKind.BillOfEntry => "Bill of entry", DocKind.Isd => "ISD document", _ => "Invoice" };
+}

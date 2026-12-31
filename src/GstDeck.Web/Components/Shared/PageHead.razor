@@ -1,0 +1,2 @@
+<div class="head"><div class="grow"><h1>@Title</h1>@if (Sub is not null) { <p class="lead">@Sub</p> }</div><div class="acts">@ChildContent</div></div>
+@code { [Parameter, EditorRequired] public string Title { get; set; } = ""; [Parameter] public RenderFragment? Sub { get; set; } [Parameter] public RenderFragment? ChildContent { get; set; } }

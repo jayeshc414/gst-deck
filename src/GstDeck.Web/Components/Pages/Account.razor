@@ -1,0 +1,42 @@
+@page "/account"
+@layout PlainLayout
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [Authorize]
+@inject SignInManager<AppUser> Sign
+@inject UserService Users
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Identity
+<PageTitle>Change password - GST Deck</PageTitle>
+<div class="card">
+    <h1>Change your password</h1>
+    @if (Http.User.HasClaim(AppClaims.MustChange, "1")) { <p class="alert info">Your admin set this password. Choose your own to go on.</p> }
+    <Message Error="@_error" />
+    <EditForm Model="Input" method="post" OnValidSubmit="Go" FormName="account">
+        <label>Password now<InputText @bind-Value="Input.Old" type="password" autocomplete="current-password" /></label><br />
+        <label>New password (at least 10 characters)<InputText @bind-Value="Input.New" type="password" autocomplete="new-password" /></label><br />
+        <label>New password again<InputText @bind-Value="Input.Again" type="password" autocomplete="new-password" /></label><br />
+        <button class="main">Change password</button> <a href="/">Back</a>
+    </EditForm>
+</div>
+@code {
+    private string _error = "";
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private Model Input { get; set; } = default!;
+    protected override void OnInitialized() => Input ??= new();
+    private sealed class Model { public string Old { get; set; } = ""; public string New { get; set; } = ""; public string Again { get; set; } = ""; }
+    private async Task Go()
+    {
+        try
+        {
+            if (Input.New != Input.Again) throw new UserException("The two new passwords are not the same.");
+            if (Input.New == Input.Old) throw new UserException("Choose a password that is different from the present one.");
+            var u = await Sign.UserManager.GetUserAsync(Http.User) ?? throw new UserException("Sign in again.");
+            UserService.Check(await Sign.UserManager.ChangePasswordAsync(u, Input.Old ?? "", Input.New ?? ""));
+            u.MustChangePassword = false; UserService.Check(await Sign.UserManager.UpdateAsync(u));
+            await Sign.RefreshSignInAsync(u);
+            await Users.LogAsync(AppClaims.Actor(Http.User), "Password changed", "");
+        }
+        catch (UserException e) { _error = e.Message; return; }
+        Nav.NavigateTo("/", forceLoad: true);
+    }
+}

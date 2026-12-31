@@ -1,0 +1,19 @@
+@typeparam T
+<div class="scroll"><table class="@Class"><thead><tr>@Head</tr></thead><tbody>
+    @foreach (var x in Items.Skip(_page * Size).Take(Size)) { @Row(x) }
+    @if (Items.Count == 0) { <tr><td colspan="30" class="empty">@Empty</td></tr> }
+</tbody></table></div>
+@if (Items.Count > Size)
+{
+    <div class="pager"><button type="button" class="small" disabled="@(_page == 0)" @onclick="() => _page--">Back</button>
+        <span>@(_page * Size + 1) to @Math.Min(Items.Count, (_page + 1) * Size) of @Items.Count</span>
+        <button type="button" class="small" disabled="@((_page + 1) * Size >= Items.Count)" @onclick="() => _page++">Next</button></div>
+}
+@code {
+    private const int Size = 100; private int _page;
+    [Parameter, EditorRequired] public IReadOnlyList<T> Items { get; set; } = [];
+    [Parameter, EditorRequired] public RenderFragment Head { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<T> Row { get; set; } = default!;
+    [Parameter] public string Empty { get; set; } = "Nothing here."; [Parameter] public string Class { get; set; } = "";
+    protected override void OnParametersSet() { if (_page * Size >= Items.Count) _page = 0; }
+}

@@ -1,0 +1,106 @@
+@page "/work/{Id:int}"
+@page "/work/{Id:int}/{Tab}"
+@inherits PageBase
+@inject WorkService Works
+@inject ImportService Imports
+@inject ReconService Recon
+@inject RuleService Rules
+@inject NavigationManager Nav
+<PageTitle>@(_w is null ? "Month" : $"{_w.Client.Name}, {_w.Period.Label}") - GST Deck</PageTitle>
+@if (_w is null) { <p>@(_missing ? "This period does not exist." : "Loading…")</p> return; }
+<PageHead Title="@_w.Client.Name">
+    <Sub><span class="mono">@_w.Client.Gstin</span> &nbsp; <b>@_w.Period.Label</b> &nbsp; <span class="tag @Show.StageColour(_w.Stage)">@Show.Stage(_w.Stage)</span> &nbsp; GSTR-3B due <b>@Show.Date(_due)</b>@(_w.Client.AssignedTo is { } a ? $", handled by {a.DisplayName}" : "")</Sub>
+    <ChildContent><button @onclick="() => Go(-1)" disabled="@Busy">◀ @Label(-1)</button><button @onclick="() => Go(1)" disabled="@(Busy || _w.Period.Next.Start > Clock.Today)">@Label(1) ▶</button></ChildContent>
+</PageHead>
+<Message Error="@Error" Done="@Done" />
+<nav class="rail" aria-label="Steps for this month">
+    @foreach (var s in _steps) { <a href="@Url(s.Tab)" class="@(s.Tab == Now ? "on" : "")" aria-current="@(s.Tab == Now ? "step" : null)"><span class="dot @s.Mark">@if (s.Mark == "ok") { <Icon Name="check" Size="15" /> } else { @s.No }</span><span>@s.Name<span class="muted">@s.Say</span></span></a> }
+</nav>
+@if (_w.Stage == Stage.InReview) { <div class="alert info"><b>With the reviewer.</b> @_w.SubmittedBy sent it on @Clock.Show(_w.SubmittedAt). Nothing can be changed until it is approved or sent back.</div> }
+@if (_w.Stage == Stage.Reviewed) { <div class="alert good"><b>Approved and locked.</b> @_w.ReviewedBy approved it on @Clock.Show(_w.ReviewedAt). File on the GST portal, then record the ARN on the <a href="/?month=@($"{_w.Period.LastMonth:yyyy-MM}")">status board</a>.</div> }
+@if (_w.Stage == Stage.Working && _w.ReviewNote.Length > 0) { <div class="alert warn"><b>The reviewer sent this back:</b> @_w.ReviewNote</div> }
+@if (_w.Stale) { <div class="alert warn">An earlier month of this client changed, which can affect this one. @if (Me.CanWork && _w.Stage < Stage.InReview) { <button class="small" disabled="@Busy" @onclick="Again">Match again</button> }</div> }
+@switch (Now)
+{
+    case "purchases": <Purchases W="_w" Changed="Load" @key="@($"p{Id}")" /> break;
+    case "ims": <ImsStep W="_w" Changed="Load" @key="@($"i{Id}")" /> break;
+    case "gstr2b": <TwoBStep W="_w" Changed="Load" @key="@($"g{Id}")" /> break;
+    case "exceptions": <ExceptionsStep W="_w" Changed="Load" @key="@($"e{Id}")" /> break;
+    case "review": <ReviewStep W="_w" Changed="Load" @key="@($"r{Id}")" /> break;
+    case "files": <FilesStep W="_w" Changed="Load" @key="@($"f{Id}")" /> break;
+    default:
+        <div class="two"><div>
+            <div class="card next"><small>Do this next</small><h2>@_next.Title</h2><p>@_next.Why</p>@if (_next.Tab.Length > 0) { <a class="button" href="/work/@Id/@_next.Tab">@_next.Button <Icon Name="arrow" Size="18" /></a> }</div>
+            @if (_lines.Count > 0)
+            {
+                <div class="card"><h2>Where the <Term Name="ITC" /> stands</h2><p class="muted">Worked out from the matching and from what people decided. Confirm it before you file.</p>
+                    <table><thead><tr><th>Status</th><th>Meaning</th><th class="n">Entries</th><th class="n">Tax</th></tr></thead><tbody>
+                        @foreach (var g in _lines.GroupBy(l => _status[l.Id]).OrderBy(g => Order(g.Key))) { <tr><td><span class="tag @Colour(g.Key)">@g.Key</span></td><td>@Meaning(g.Key)</td><td class="n">@g.Count()</td><td class="n">@Show.Money(g.Sum(l => l.Tax))</td></tr> }
+                    </tbody><tfoot><tr><td>Total in the register</td><td></td><td class="n">@_lines.Count</td><td class="n">@Show.Money(_lines.Sum(l => l.Tax))</td></tr></tfoot></table></div>
+            }
+        </div>
+        <div class="card"><h2>This month</h2>
+            <p><b>Data received from the client</b></p>
+            @if (Me.CanWork && _w.Stage < Stage.InReview) { <input type="date" value="@($"{_w.DataReceivedOn:yyyy-MM-dd}")" @onchange="SetReceived" aria-label="Data received on" /><span class="hint">Filled in by itself when the first file is uploaded.</span> } else { <p>@(_w.DataReceivedOn is { } r ? Show.Date(r) : "Not yet")</p> }
+            <ul class="steps" style="margin-top:.8rem">
+                <li><div><b>GSTR-2B is ready on @Show.Date(_twoB)</b><span class="muted">Decide IMS before this date if you can. After it, recompute GSTR-2B on the portal.</span></div></li>
+                <li><div><b>GSTR-3B is due on @Show.Date(_due)</b><span class="muted">@(_due < Clock.Today ? "This date has passed." : $"{_due.DayNumber - Clock.Today.DayNumber} days left.") Check the portal for any late extension.</span></div></li></ul>
+            <p><a href="/work/@Id/files">Files and history of this month</a></p></div></div>
+        break;
+}
+@code {
+    [Parameter] public int Id { get; set; } [Parameter] public string? Tab { get; set; }
+    private string Url(string tab) => tab.Length > 0 ? $"/work/{Id}/{tab}" : $"/work/{Id}";
+    private sealed record Step(string Tab, string No, string Name, string Say, string Mark);
+    private sealed record Next(string Title, string Why, string Button, string Tab);
+    private Workspace? _w; private bool _missing; private List<Step> _steps = []; private Next _next = new("", "", "", ""); private DateOnly _due, _twoB; private int _loaded;
+    private List<PurchaseLine> _lines = []; private Dictionary<long, string> _status = [];
+    private string Now => Tab?.ToLowerInvariant() ?? "";
+    protected override Task LoadAsync() => Load();
+    protected override async Task OnParametersSetAsync() { if (_loaded != 0 && _loaded != Id) await Load(); }
+    private string Label(int n) => (n < 0 ? _w!.Period.Previous : _w!.Period.Next).Label;
+    private Task Go(int n) => Run(async () => Nav.NavigateTo($"/work/{await Works.OpenAsync(_w!.ClientId, n < 0 ? _w.Period.Previous.Start : _w.Period.Next.Start, Me)}{(Now.Length > 0 ? "/" + Now : "")}"));
+    private Task Again() => Run(async () => { await Recon.RunAsync(Id, Me); await Load(); }, "Matched again.");
+    private Task SetReceived(ChangeEventArgs e) => Run(async () => { await Works.SetDataReceivedAsync(Id, DateOnly.TryParse($"{e.Value}", CultureInfo.InvariantCulture, out var d) ? d : null, Me); await Load(); }, "Date saved.");
+
+    private async Task Load()
+    {
+        _w = await Works.GetAsync(Id); _loaded = Id; _missing = _w is null;
+        if (_w is null) return;
+        var book = await Rules.GetAsync();
+        _due = book.DueDate(ReturnType.Gstr3b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date; _twoB = book.DueDate(ReturnType.Gstr2b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date;
+        var files = await Imports.CurrentAsync(Id); var finds = await Works.FindingsAsync(Id); var two = await Recon.MatchesAsync(Id, PortalSource.Gstr2b); var ims = (await Recon.MatchesAsync(Id, PortalSource.Ims)).Where(m => m.PortalDocId is not null).ToList(); var dec = await Recon.ImsDecisionsAsync(Id);
+        _lines = await Recon.LinesAsync(Id); _status = Register.Status(_lines, two, finds);
+        var books = files.Where(b => b.Kind is FileKind.PurchaseSheet or FileKind.TallyXml).ToList();
+        var unclear = books.Where(b => b.Kind == FileKind.TallyXml).Sum(b => TallyDetail.Of(b).Ledgers.Count(l => l.Class.Use == LedgerUse.Unclassified));
+        var hasBooks = books.Count > 0 || _w.NoPurchasesNote.Length > 0; var hasIms = files.Any(b => b.Kind == FileKind.Ims); var b2 = files.FirstOrDefault(b => b.Kind == FileKind.Gstr2b); var imsOn = book.ImsActive(_w.Period.LastMonth);
+        var imsLeft = ims.Count(m => !dec.ContainsKey(m.Key)); var undecided = finds.Count(f => f.NeedsDecision); var follow = finds.Count(f => f.Decision == Decision.FollowUp);
+        var stale2b = b2 is not null && _w.ImsDecisionChangedAt > b2.ImportedAt; var closed = _w.Stage >= Stage.InReview;
+        var needsIms = imsOn && b2 is null;
+        _next = _w.Stage == Stage.Reviewed ? new("File the return on the GST portal", "This month is approved. File GSTR-3B yourself on the portal, then record the date and ARN on the status board.", "See the review", "review")
+            : _w.Stage == Stage.InReview ? new("A reviewer needs to check this", "The reviewer writes a remark on everything that is still open, then approves or sends it back.", "Open the review", "review")
+            : !hasBooks ? new("Import the purchases", "Bring in the client's purchase entries from Tally or Excel. Everything else is compared with them.", "Import purchases", "purchases")
+            : unclear > 0 ? new($"Say what {unclear} tax ledger{(unclear == 1 ? " is" : "s are")}", "The names do not show if they hold input tax or output tax. Their tax stays out of the register until you answer.", "Classify the ledgers", "purchases")
+            : needsIms && !hasIms ? new("Import the IMS file", "See what suppliers have reported before GSTR-2B is final. If you skip this, everything left alone in IMS counts as accepted.", "Go to IMS", "ims")
+            : needsIms && imsLeft > 0 ? new($"Decide {imsLeft} IMS record{(imsLeft == 1 ? "" : "s")}", "Each record has a suggestion and a reason. You choose: accept, reject or keep pending.", "Decide IMS actions", "ims")
+            : needsIms && _w.ImsDoneAt is null ? new("Take the actions on the portal", "Do the same accept, reject and pending actions in IMS on the GST portal, and recompute GSTR-2B. Then mark it done here.", "See the action list", "ims")
+            : b2 is null ? new("Import GSTR-2B", "Download it from the portal after recomputing. The app then matches it with the books.", "Import GSTR-2B", "gstr2b")
+            : stale2b ? new("Import GSTR-2B again", "IMS decisions changed after this GSTR-2B was imported. Recompute it on the portal, download it and import it again.", "Go to GSTR-2B", "gstr2b")
+            : undecided > 0 ? new($"Decide {undecided} exception{(undecided == 1 ? "" : "s")}", "Each one says why it matters, what to do and what the app suggests. You make the choice.", "Decide exceptions", "exceptions")
+            : new("Send it for review", follow > 0 ? $"Everything is decided. {follow} item{(follow == 1 ? " is" : "s are")} still being followed up, and the reviewer will write a remark on {(follow == 1 ? "it" : "each")}." : "Everything is decided. A reviewer checks the work and approves it.", "Go to review", "review");
+        string M(string tab, bool ok) => ok ? "ok" : _next.Tab == tab ? "now" : "";
+        _steps =
+        [
+            new("", "•", "Overview", "What to do next", ""),
+            new("purchases", "1", "Purchases", unclear > 0 ? $"{unclear} ledgers unclear" : hasBooks ? books.Count > 0 ? $"{_lines.Count} entries" : "None this month" : "Not imported", M("purchases", hasBooks && unclear == 0)),
+            new("ims", "2", "IMS", !imsOn ? "Not used then" : !hasIms ? b2 is null ? "Not imported" : "Skipped" : imsLeft > 0 ? $"{imsLeft} to decide" : _w.ImsDoneAt is null ? "Do it on the portal" : "Done", M("ims", !imsOn || hasIms && imsLeft == 0 && _w.ImsDoneAt is not null)),
+            new("gstr2b", "3", "GSTR-2B", b2 is null ? "Not imported" : stale2b ? "Import again" : $"{two.Count(m => m.Category == MatchCategory.Exact)} exact matches", M("gstr2b", b2 is not null && !stale2b)),
+            new("exceptions", "4", "Exceptions", undecided > 0 ? $"{undecided} to decide" : finds.Count == 0 ? "None" : follow > 0 ? $"{follow} to follow up" : "All decided", M("exceptions", b2 is not null && undecided == 0)),
+            new("review", "5", "Review and Excel", closed ? Show.Stage(_w.Stage) : "Not sent", M("review", _w.Stage == Stage.Reviewed)),
+        ];
+        StateHasChanged();
+    }
+    private static int Order(string s) => s switch { "Ready to claim" => 0, "Reduces ITC" => 1, "To be decided" => 2, "Not matched yet" => 3, "Held: follow up" => 4, "To be reversed" => 5, _ => 6 };
+    private static string Colour(string s) => s switch { "Ready to claim" => "green", "Reduces ITC" => "grey", "To be decided" => "amber", "Not matched yet" => "blue", _ => "red" };
+    private static string Meaning(string s) => s switch { "Ready to claim" => "Matched, and nothing is left to decide", "Reduces ITC" => "Returns and reversals", "To be decided" => "Someone must decide an exception first", "Not matched yet" => "GSTR-2B is not imported", "Held: follow up" => "Waiting for the supplier or the client", "To be reversed" => "Decided: reverse it", _ => "Decided: do not claim" };
+}

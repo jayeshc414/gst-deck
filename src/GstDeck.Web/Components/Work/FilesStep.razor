@@ -1,0 +1,8 @@
+@inherits WorkBase
+<h2>Files</h2><p class="muted">Every file is kept exactly as it was uploaded. A replaced file stays here too.</p>
+<Paged Items="_files" Empty="No files yet."><Head><th>File</th><th>Type</th><th>Kept under</th><th class="n">Size</th><th>Uploaded</th><th></th><th></th></Head><Row Context="f"><tr><td>@f.OriginalName</td><td>@ImportService.KindName(f.Kind)</td><td>@(f.Return == ReturnType.Gstr3b ? "GSTR-3B" : "GSTR-2B")</td><td class="n">@Show.Size(f.Size)</td><td>@f.UploadedBy, @Clock.Show(f.UploadedAt)</td><td>@if (_now.Contains(f.Id)) { <span class="tag green">in use</span> }</td><td><a href="/download/file/@f.Id" download>Download</a></td></tr></Row></Paged>
+<h2 style="margin-top:1.4rem">History of this month</h2><HistoryTable Items="_log" />
+@code {
+    private List<StoredFile> _files = []; private List<AuditEntry> _log = []; private HashSet<int> _now = [];
+    protected override async Task LoadAsync() { _files = await Imports.FilesAsync(W.Id); _now = (await Imports.CurrentAsync(W.Id)).Select(b => b.FileId).ToHashSet(); _log = await Works.AuditAsync(null, W.Id, "", 1000); }
+}

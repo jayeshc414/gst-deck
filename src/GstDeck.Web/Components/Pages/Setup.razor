@@ -1,0 +1,42 @@
+@page "/setup"
+@layout PlainLayout
+@attribute [ExcludeFromInteractiveRouting]
+@attribute [AllowAnonymous]
+@inject UserService Users
+@inject NavigationManager Nav
+<PageTitle>First setup - GST Deck</PageTitle>
+<div class="card">
+    <h1>First setup</h1>
+    @if (_used) { <p>Setup is already done. <a href="/login">Sign in</a></p> }
+    else if (!_here) { <p class="alert warn">For safety, the first admin can only be made on the office PC that runs GST Deck. Open <span class="mono">http://localhost:5080</span> on that PC.</p> }
+    else
+    {
+        <p>Make the first user. This person will be the admin and can add everyone else.</p>
+        <Message Error="@_error" />
+        <EditForm Model="Input" method="post" OnValidSubmit="Go" FormName="setup">
+            <label>Your name<InputText @bind-Value="Input.Name" /></label><br />
+            <label>User name<InputText @bind-Value="Input.UserName" autocomplete="username" /></label><br />
+            <label>Password (at least 10 characters)<InputText @bind-Value="Input.Password" type="password" autocomplete="new-password" /></label><br />
+            <label>Password again<InputText @bind-Value="Input.Again" type="password" autocomplete="new-password" /></label><br />
+            <button class="main">Make the admin</button>
+        </EditForm>
+    }
+</div>
+@code {
+    private string _error = ""; private bool _used, _here;
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private Model Input { get; set; } = default!;
+    private sealed class Model { public string Name { get; set; } = ""; public string UserName { get; set; } = ""; public string Password { get; set; } = ""; public string Again { get; set; } = ""; }
+    protected override async Task OnInitializedAsync() { Input ??= new(); _used = await Users.AnyAsync(); _here = Http.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip); }
+    private async Task Go()
+    {
+        if (_used || !_here) return;
+        try
+        {
+            if (Input.Password != Input.Again) throw new UserException("The two passwords are not the same.");
+            await Users.CreateFirstAsync(Input.UserName, Input.Name, Input.Password ?? "");
+        }
+        catch (UserException e) { _error = e.Message; return; }
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+}

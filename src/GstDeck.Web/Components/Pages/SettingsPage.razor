@@ -1,0 +1,17 @@
+@page "/settings"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inherits PageBase
+@inject SettingsService Svc
+<PageTitle>Settings - GST Deck</PageTitle>
+<PageHead Title="Settings"><Sub>These apply to every client.</Sub></PageHead><Message Error="@Error" Done="@Done" />
+<div class="card"><h2>Matching</h2><p class="muted">Differences within these limits count as a probable match. Larger ones are a value mismatch. A changed limit is used the next time a period is matched.</p>
+    <div class="form"><label>Tax difference allowed, each of CGST, SGST, IGST and cess (₹)<input type="number" step="0.01" min="0" @bind="_tax" /></label><label>Taxable value difference allowed (₹)<input type="number" step="0.01" min="0" @bind="_taxable" /></label><label>Date difference allowed (days)<input type="number" min="0" @bind="_days" /></label>
+        <label class="line wide"><input type="checkbox" @bind="_approx" /> Also match shortened invoice numbers, and equal amounts with a different number</label></div>
+    <h2 style="margin-top:1.2rem">Review</h2><label class="line"><input type="checkbox" @bind="_self" /> A person may approve a period that they sent for review themselves</label>
+    <h2 style="margin-top:1.2rem">Backup</h2><div class="form"><label>Daily backups to keep<input type="number" min="1" @bind="_keep" /></label></div>
+    <div class="bar"><button class="main" disabled="@Busy" @onclick="Save">Save</button></div></div>
+@code {
+    private decimal _tax, _taxable; private int _days, _keep; private bool _approx, _self;
+    protected override async Task LoadAsync() { var s = await Svc.GetAsync(); (_tax, _taxable, _days, _approx, _self, _keep) = (s.Match.TaxTolerance, s.Match.TaxableTolerance, s.Match.DateToleranceDays, s.Match.ApproximateNumbers, s.AllowSelfApproval, s.DailyBackupsToKeep); }
+    private Task Save() => Run(() => Svc.SaveAsync(new() { Match = new() { TaxTolerance = _tax, TaxableTolerance = _taxable, DateToleranceDays = _days, ApproximateNumbers = _approx }, AllowSelfApproval = _self, DailyBackupsToKeep = _keep }, Me), "Settings saved.");
+}

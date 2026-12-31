@@ -1,0 +1,36 @@
+@inherits WorkBase
+<Explain Title="What this step does" Open="@(_file is null)">
+    <p><Term Name="GSTR-2B" /> shows the credit that the portal supports. This step compares it with the books, invoice by invoice, and gives a reason for every result.</p>
+    <p>If you changed anything in IMS after GSTR-2B was generated, recompute it on the portal first. Otherwise you compare with an old statement.</p></Explain>
+<Message Error="@Error" Done="@Done" />
+@if (_file is null || _again)
+{
+    @if (CanEdit) { <div class="card"><h2>Import GSTR-2B</h2><p>Use the file exactly as you downloaded it for <b>@Show.Month(W.Period.LastMonth)</b>: JSON, Excel or zip. A file of another client or month is refused.</p><Upload Text="Choose GSTR-2B file" Accept=".json,.xlsx,.xls,.zip" Url="@($"/api/upload/{W.Id}/Gstr2b")" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
+    else if (_file is null) { <div class="card"><p>GSTR-2B was not imported for this month.</p></div> }
+}
+@if (_file is not null)
+{
+    <div class="tiles">
+        @foreach (var c in Enum.GetValues<MatchCategory>()) { var g = _rows.Where(m => m.Category == c).ToList(); <button class="tile @(_cat == c ? "on" : "")" aria-pressed="@(_cat == c ? "true" : "false")" @onclick="() => _cat = _cat == c ? null : c"><b>@g.Count</b><span class="label">@ExportService.Category(c, "GSTR-2B")</span><span>Tax @Show.Money(g.Sum(m => m.InBooks ? m.BookTax : (m.PortalDoc?.Tax ?? 0) * (m.PortalDoc?.Kind == DocKind.CreditNote ? -1 : 1)))</span></button> }
+    </div>
+    @if (_cat is { } k) { <p class="lead">@Say(k)</p> }
+    <div class="head"><div class="grow"><h2>@(_cat is { } c2 ? ExportService.Category(c2, "GSTR-2B") : "All results")</h2><p class="muted">Matched on @Clock.Show(W.MatchedAt). Open "Compare" to see both sides.</p></div><div class="acts"><label>Find<input @bind="_find" @bind:event="oninput" placeholder="Supplier or number" /></label>@if (CanEdit) { <button disabled="@Busy" @onclick='() => Act(() => Recon.RunAsync(W.Id, Me), "Matched again.")'>Match again</button> @if (!_again) { <button @onclick="() => _again = true">Import a newer file</button> } }</div></div>
+    <Paged Items="View" Empty="No results here."><Head><th>Supplier</th><th>In books</th><th>In GSTR-2B</th><th class="n">Tax in books</th><th class="n">Tax in GSTR-2B</th><th>Result and reason</th></Head>
+        <Row Context="m">@{ var p = m.PortalDoc; var s = p?.Kind == DocKind.CreditNote ? -1 : 1; }
+            <tr><td>@m.Supplier<div class="muted mono">@m.Gstin</div></td><td>@if (m.InBooks) { @(m.BookNo.Length > 0 ? m.BookNo : $"Voucher {m.Vouchers}") <div class="muted">@Show.Date(m.BookDate) @(m.CarriedFrom.Length > 0 ? $"(booked in {m.CarriedFrom})" : "")</div> }</td><td>@if (p is not null) { @p.DocNo <div class="muted">@ImsStep.Kind(p.Kind), @Show.Date(p.DocDate)</div> }</td><td class="n">@(m.InBooks ? Show.Money(m.BookTax) : "")</td><td class="n">@(p is null ? "" : Show.Money(p.Tax * s))</td>
+                <td class="reason"><span class="tag @Show.MatchColour(m.Category)">@ExportService.Category(m.Category, "GSTR-2B")</span><div class="muted">@m.Reason</div>@if (m.InBooks && p is not null) { <button class="link" @onclick="() => _open = _open == m.Id ? 0 : m.Id">@(_open == m.Id ? "Hide" : "Compare")</button> }</td></tr>
+            @if (_open == m.Id) { <tr class="open-row"><td colspan="6"><Compare M="m" /></td></tr> }</Row></Paged>
+    <div style="height:1rem"></div><Proof Batches="[_file]" />
+}
+@code {
+    private bool _again; private ImportBatch? _file; private List<MatchRow> _rows = []; private MatchCategory? _cat; private string _find = ""; private long _open;
+    protected override async Task LoadAsync() { _file = (await Imports.CurrentAsync(W.Id)).FirstOrDefault(b => b.Kind == FileKind.Gstr2b); _rows = await Recon.MatchesAsync(W.Id, PortalSource.Gstr2b); }
+    private List<MatchRow> View => _rows.Where(m => (_cat is null || m.Category == _cat) && $"{m.Supplier} {m.Gstin} {m.BookNo} {m.PortalDoc?.DocNo}".Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase)).OrderBy(m => m.Category == MatchCategory.Exact ? 9 : (int)m.Category).ToList();
+    private Task Import(int id) => Act(async () => { await Imports.ImportPortalAsync(id, Me); _again = false; }, "GSTR-2B imported and matched with the books.");
+    private static string Say(MatchCategory c) => c switch
+    {
+        MatchCategory.Exact => "Number, date and every amount agree. Nothing to do unless another check raised a question.", MatchCategory.Probable => "Very likely the same invoice, with a small difference. Confirm each one under Exceptions.",
+        MatchCategory.ValueMismatch => "The same invoice, but an important detail is different. Find out which side is wrong.", MatchCategory.MissingInPortal => "The client has the invoice, but the supplier has not reported it. The credit cannot be claimed yet.",
+        MatchCategory.MissingInBooks => "The supplier reported it, but the client has not entered it. Ask the client.", _ => "On one side only, and that is correct.",
+    };
+}

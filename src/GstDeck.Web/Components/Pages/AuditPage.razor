@@ -1,0 +1,12 @@
+@page "/audit"
+@inherits PageBase
+@inject WorkService Svc
+@inject ClientService Clients
+<PageTitle>History - GST Deck</PageTitle>
+<PageHead Title="History"><Sub>Who imported, changed or approved what, and when. Entries cannot be changed or removed in the app.</Sub></PageHead>
+<div class="bar"><label>Client<select @bind="_client" @bind:after="LoadAsync"><option value="0">All</option>@foreach (var c in _clients) { <option value="@c.Id">@c.Name</option> }</select></label><label>Find<input @bind="_find" @bind:after="LoadAsync" /></label></div>
+<HistoryTable Items="_all" Clients="_clients" /><p class="muted">Shows the latest 2,000.</p>
+@code {
+    private List<AuditEntry> _all = []; private List<Client> _clients = []; private int _client; private string _find = "";
+    protected override async Task LoadAsync() { if (_clients.Count == 0) _clients = await Clients.ListAsync(true); _all = await Svc.AuditAsync(_client == 0 ? null : _client, null, _find, 2000); }
+}

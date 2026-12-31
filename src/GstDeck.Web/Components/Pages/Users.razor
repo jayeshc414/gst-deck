@@ -1,0 +1,29 @@
+@page "/users"
+@attribute [Authorize(Roles = Roles.Admin)]
+@inherits PageBase
+@inject UserService Svc
+<PageTitle>Users - GST Deck</PageTitle>
+<PageHead Title="Users"><Sub>Give each person their own sign-in, so the history shows who did what.</Sub><ChildContent><button class="main" @onclick="() => Edit(null)">Add user</button></ChildContent></PageHead>
+<Message Error="@Error" Done="@Done" />
+@if (_open)
+{
+    <div class="card"><h2>@(_id is null ? "Add user" : $"Change {_user}")</h2><div class="form"><label>Name<input @bind="_name" /></label>
+        @if (_id is null) { <label>User name<input @bind="_user" autocomplete="off" /></label> }
+        <label>@(_id is null ? "First password" : "New password (leave blank to keep)")<input type="password" @bind="_pass" autocomplete="new-password" /></label></div>
+        <p>@foreach (var r in Roles.All) { <label class="line"><input type="checkbox" checked="@_roles.Contains(r)" @onchange="e => { if ((bool)e.Value!) _roles.Add(r); else _roles.Remove(r); }" /> @r</label> }</p>
+        <p class="muted">Staff import and decide. Reviewers approve. Admins do everything and manage users, settings and backups. One person can have more than one role.</p>
+        @if (_id is not null) { <label class="line"><input type="checkbox" @bind="_active" /> Can sign in</label> }
+        <div class="bar"><button class="main" disabled="@Busy" @onclick="Save">Save</button><button @onclick="() => _open = false">Cancel</button></div></div>
+}
+<Paged Items="_all"><Head><th>Name</th><th>User name</th><th>Roles</th><th></th><th></th></Head><Row Context="u"><tr><td>@u.Name</td><td>@u.UserName</td><td>@string.Join(", ", u.Roles)</td><td>@if (!u.Active) { <span class="tag grey">closed</span> }</td><td><button class="small" @onclick="() => Edit(u)">Change</button></td></tr></Row></Paged>
+@code {
+    private List<UserRow> _all = []; private bool _open, _active; private string? _id; private string _name = "", _user = "", _pass = ""; private HashSet<string> _roles = [];
+    protected override async Task LoadAsync() => _all = await Svc.ListAsync();
+    private void Edit(UserRow? u) => (_open, _id, _name, _user, _pass, _roles, _active) = (true, u?.Id, u?.Name ?? "", u?.UserName ?? "", "", [.. u?.Roles ?? [Roles.Staff]], u?.Active ?? true);
+    private Task Save() => Run(async () =>
+    {
+        if (_id is null) await Svc.AddAsync(_user, _name, _pass, [.. _roles], Me);
+        else { await Svc.SaveAsync(_id, _name, [.. _roles], _active, Me); if (_pass.Length > 0) await Svc.ResetPasswordAsync(_id, _pass, Me); }
+        _open = false; _pass = ""; await LoadAsync();
+    }, "Saved.");
+}

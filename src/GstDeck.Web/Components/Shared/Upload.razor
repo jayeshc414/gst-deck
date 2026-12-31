@@ -1,0 +1,17 @@
+@implements IDisposable
+@inject IJSRuntime Js
+<div class="upload">
+    <label class="button @(Disabled || _pct is not null ? "off" : "")">@Text<input type="file" accept="@Accept" @ref="_input" disabled="@(Disabled || _pct is not null)" @onchange="Start" aria-label="@Text" /></label>
+    @if (_pct is { } p) { <progress max="100" value="@p"></progress> <span>@(p < 100 ? $"{p}% uploaded" : "Saving…")</span> }
+</div>
+@if (_error.Length > 0) { <div class="alert bad" role="alert">@_error</div> }
+@code {
+    private ElementReference _input; private int? _pct; private string _error = ""; private DotNetObjectReference<Upload>? _me;
+    [Parameter] public string Text { get; set; } = "Choose file"; [Parameter] public string Accept { get; set; } = ""; [Parameter] public string Url { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; } [Parameter] public EventCallback<int> OnSaved { get; set; }
+    private async Task Start() { (_error, _pct) = ("", 0); _me ??= DotNetObjectReference.Create(this); await Js.InvokeVoidAsync("gstDeck.upload", _input, Url, _me); }
+    [JSInvokable] public void Progress(int p) { _pct = p; StateHasChanged(); }
+    [JSInvokable] public void Failed(string why) { (_pct, _error) = (null, why); StateHasChanged(); }
+    [JSInvokable] public async Task Saved(int id) { _pct = null; await OnSaved.InvokeAsync(id); StateHasChanged(); }
+    public void Dispose() => _me?.Dispose();
+}
