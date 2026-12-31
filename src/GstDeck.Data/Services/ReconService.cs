@@ -8,7 +8,7 @@ namespace GstDeck.Data.Services;
 /// <summary>Matches a period and lists what a person must look at. Safe to run again: decisions are kept unless the data behind them changed.</summary>
 public sealed class ReconService(IDbContextFactory<AppDb> dbf, RuleService rules, SettingsService settings, ClientLocks locks)
 {
-    public static string Print(PortalDocData p) => $"{p.Taxable}|{p.Cgst}|{p.Sgst}|{p.Igst}|{p.Cess}|{p.DocDate:yyyyMMdd}|{p.DocNo}";
+    public static string Print(PortalDocData p) => $"{Money.Key(p.Taxable)}|{Money.Key(p.Cgst)}|{Money.Key(p.Sgst)}|{Money.Key(p.Igst)}|{Money.Key(p.Cess)}|{p.DocDate:yyyyMMdd}|{p.DocNo}";
 
     public async Task RunAsync(int workspaceId, Actor who, CancellationToken ct = default)
     {

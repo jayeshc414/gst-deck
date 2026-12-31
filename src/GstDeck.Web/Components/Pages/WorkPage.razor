@@ -96,7 +96,7 @@
             new("ims", "2", "IMS", !imsOn ? "Not used then" : !hasIms ? b2 is null ? "Not imported" : "Skipped" : imsLeft > 0 ? $"{imsLeft} to decide" : _w.ImsDoneAt is null ? "Do it on the portal" : "Done", M("ims", !imsOn || hasIms && imsLeft == 0 && _w.ImsDoneAt is not null)),
             new("gstr2b", "3", "GSTR-2B", b2 is null ? "Not imported" : stale2b ? "Import again" : $"{two.Count(m => m.Category == MatchCategory.Exact)} exact matches", M("gstr2b", b2 is not null && !stale2b)),
             new("exceptions", "4", "Exceptions", undecided > 0 ? $"{undecided} to decide" : finds.Count == 0 ? "None" : follow > 0 ? $"{follow} to follow up" : "All decided", M("exceptions", b2 is not null && undecided == 0)),
-            new("review", "5", "Review and Excel", closed ? Show.Stage(_w.Stage) : "Not sent", M("review", _w.Stage == Stage.Reviewed)),
+            new("review", "5", "Review", closed ? Show.Stage(_w.Stage) : "Not sent", M("review", _w.Stage == Stage.Reviewed)),
         ];
         StateHasChanged();
     }

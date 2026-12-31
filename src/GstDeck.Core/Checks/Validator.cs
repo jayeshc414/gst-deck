@@ -9,8 +9,8 @@ public static partial class Validator
 {
     [GeneratedRegex("^[A-Z0-9/-]+$", RegexOptions.IgnoreCase)] private static partial Regex NumberRx();
 
-    public static string LineKey(BookLine l) => $"{l.SupplierGstin}|{DocNumber.Exact(l.InvoiceNo)}|{l.VoucherType}|{l.VoucherNo}|{l.VoucherDate:yyyyMMdd}|{l.Rate}|{(l.VoucherNo.Length + l.InvoiceNo.Length == 0 ? l.SourceRow : 0)}";
-    public static string LinePrint(BookLine l) => $"{l.Taxable}|{l.Cgst}|{l.Sgst}|{l.Igst}|{l.Cess}|{l.InvoiceDate:yyyyMMdd}|{l.PlaceOfSupply}";
+    public static string LineKey(BookLine l) => $"{l.SupplierGstin}|{DocNumber.Exact(l.InvoiceNo)}|{l.VoucherType}|{l.VoucherNo}|{l.VoucherDate:yyyyMMdd}|{Money.Key(l.Rate)}|{(l.VoucherNo.Length + l.InvoiceNo.Length == 0 ? l.SourceRow : 0)}";
+    public static string LinePrint(BookLine l) => $"{Money.Key(l.Taxable)}|{Money.Key(l.Cgst)}|{Money.Key(l.Sgst)}|{Money.Key(l.Igst)}|{Money.Key(l.Cess)}|{l.InvoiceDate:yyyyMMdd}|{l.PlaceOfSupply}";
 
     public static List<Finding> Run(IReadOnlyList<BookLine> lines, string clientGstin, TaxPeriod period, RuleBook rules)
     {
@@ -93,7 +93,7 @@ public static partial class Validator
             {
                 var f = v.First();
                 all.Add(new("DUPLICATE", FindingGroup.Validation, $"DUPLICATE|{LineKey(f)}", "Invoice is entered more than once", $"Invoice {f.InvoiceNo} is in {vouchers.Count} entries: {string.Join(", ", vouchers.Select(x => $"{x.Key.VoucherType} {(x.Key.VoucherNo.Length > 0 ? x.Key.VoucherNo : "row " + x.Key.Row)}"))}.",
-                    f.SupplierName, f.SupplierGstin, f.InvoiceNo, f.InvoiceDate, v.Sum(l => l.Tax), string.Join(";", vouchers.Select(x => x.Sum(l => l.Tax))), Decision.DoNotClaim, f.Id));
+                    f.SupplierName, f.SupplierGstin, f.InvoiceNo, f.InvoiceDate, v.Sum(l => l.Tax), string.Join(";", vouchers.Select(x => Money.Key(x.Sum(l => l.Tax)))), Decision.DoNotClaim, f.Id));
             }
         }
         return all;

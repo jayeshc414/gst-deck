@@ -8,11 +8,11 @@
     <p>In use: version <strong>@_book.Version</strong>. @_book.Description Each rule has a start and end date, so an old month keeps its own rules.</p>
     var open = _book.Rules.Count(r => !r.Confirmed);
     if (open > 0) { <p class="alert warn">@open rules could not be confirmed from an official source. Check them before you rely on them. They are marked below.</p> }
-    <Paged Items="_book.Rules.OrderBy(r => r.Confirmed).ThenBy(r => r.Key).ThenBy(r => r.From).ToList()">
-        <Head><th>Rule</th><th>From</th><th>To</th><th>Value</th><th>Source</th><th></th></Head>
-        <Row Context="r"><tr><td class="mono">@r.Key</td><td class="nw">@Show.Date(r.From)</td><td class="nw">@Show.Date(r.To)</td><td class="reason mono" style="word-break:break-word">@(r.Value.GetRawText() is { Length: > 220 } t ? t[..220] + "…" : r.Value.GetRawText())</td><td class="reason">@if (r.SourceUrl.StartsWith("https://")) { <a href="@r.SourceUrl" target="_blank" rel="noopener noreferrer">@r.Source</a> } else { @r.Source }<div class="muted">@r.Note</div></td><td class="nw">@if (r.Confirmed) { <span class="tag green">checked @Show.Date(r.CheckedOn)</span> } else { <span class="tag amber">not confirmed</span> }</td></tr></Row></Paged>
+    <Paged Items="_book.Rules.OrderBy(r => r.Confirmed).ThenBy(r => RuleText.Order(r.Key)).ThenByDescending(r => r.From).ToList()">
+        <Head><th>Rule</th><th>From</th><th>To</th><th>What it says</th><th>Source</th><th></th></Head>
+        <Row Context="r"><tr><td><b>@RuleText.Name(r.Key)</b></td><td class="nw">@Show.Date(r.From)</td><td class="nw">@Show.Date(r.To)</td><td class="reason">@RuleText.Say(r.Key, r.Value)</td><td class="reason">@if (r.SourceUrl.StartsWith("https://")) { <a href="@r.SourceUrl" target="_blank" rel="noopener noreferrer">@r.Source</a> } else { @r.Source }<div class="muted">@r.Note</div></td><td class="nw">@if (r.Confirmed) { <span class="tag green">checked @Show.Date(r.CheckedOn)</span> } else { <span class="tag amber">not confirmed</span> }</td></tr></Row></Paged>
 }
-<h2>Versions</h2>
+<h2 style="margin-top:1.6rem">Versions</h2>
 @if (Me.IsAdmin) { <p>Download the file in use, change it, give it a new version, and load it here. A file with mistakes is refused and nothing changes. <InputFile OnChange="LoadFile" accept=".json" aria-label="Load a rules file" /></p> }
 <Paged Items="_versions"><Head><th>Version</th><th>Loaded by</th><th>When</th><th></th><th></th></Head><Row Context="v"><tr><td>@v.Version</td><td>@v.LoadedBy</td><td>@Clock.Show(v.LoadedAt)</td><td><a href="/download/rules/@v.Id" download>Download</a></td><td>@if (v.IsActive) { <span class="tag green">in use</span> } else if (Me.IsAdmin) { <ConfirmButton Class="small" Text="Use this version" OnYes="() => Use(v.Id)" /> }</td></tr></Row></Paged>
 @code {

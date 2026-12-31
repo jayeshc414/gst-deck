@@ -51,7 +51,8 @@ var app = builder.Build();
 await Startup.PrepareAsync(app.Services, Path.Combine(AppContext.BaseDirectory, "rules", "gst-rules.json"));
 
 if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/error", createScopeForErrors: true);
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Scripts need the plain status, not a page.
+app.UseWhen(c => !c.Request.Path.StartsWithSegments("/api"), b => b.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 app.Use(async (ctx, next) =>
 {
     var h = ctx.Response.Headers;

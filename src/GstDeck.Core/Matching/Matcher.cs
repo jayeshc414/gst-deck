@@ -24,6 +24,9 @@ public sealed record MatchResult(MatchCategory Category, string Reason, BookDoc?
 
 public static class Matcher
 {
+    /// <summary>The reason given to the spare entry of an invoice that is in the books twice. The supplier has nothing to do about it.</summary>
+    public const string EnteredTwice = "The same invoice with the same amounts is entered twice in books. Only one entry can be matched";
+
     public static List<MatchResult> Run(IReadOnlyList<BookDoc> books, IReadOnlyList<PortalDocData> portal, PortalSource source, DateOnly period, RuleBook rules, MatchSettings set)
     {
         var results = new List<MatchResult>();
@@ -96,7 +99,7 @@ public static class Matcher
         var booksPer = books.Where(b => b.Gstin.Length > 0).GroupBy(b => b.Gstin).ToDictionary(g => g.Key, g => g.Count());
         foreach (var b in freeB)
         {
-            var why = b.PossibleDuplicate ? "The same invoice with the same amounts is entered twice in books. The other entry was used for matching"
+            var why = b.PossibleDuplicate ? EnteredTwice
                 : b.Class == DocClass.BillOfEntry ? $"This import is not in {where}"
                 : b.Gstin.Length == 0 ? $"Books have no supplier GSTIN, and no document in {where} has this number and amount"
                 : portalPer.TryGetValue(b.Gstin, out var n) ? $"The supplier has {n} document{(n == 1 ? "" : "s")} in {where}, but not this one"

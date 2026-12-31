@@ -39,6 +39,8 @@ public static class Money
 {
     public static readonly CultureInfo India = CultureInfo.GetCultureInfo("en-IN");
     public static decimal Round(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
+    /// <summary>The same text for 18, 18.0 and 18.00, on any computer. Use it wherever a stored value is compared as text, because a database may add or drop zeros.</summary>
+    public static string Key(decimal? v) => v?.ToString("0.######", CultureInfo.InvariantCulture) ?? "";
     /// <summary>Indian digit grouping, for example 75,20,440.68. Does not rely on the computer's settings.</summary>
     public static string Show(decimal v)
     {

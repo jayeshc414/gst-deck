@@ -1,0 +1,45 @@
+name: CI
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build
+  # Ready-to-run folders, so that the office PC does not need the .NET SDK.
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        target: [win-x64, osx-arm64, osx-x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish src/GstDeck.Web -c Release -r ${{ matrix.target }} --self-contained -o out
+      # A tar keeps the "may run" mark that a Mac needs.
+      - run: tar -czf gst-deck-${{ matrix.target }}.tar.gz -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gst-deck-${{ matrix.target }}
+          path: gst-deck-${{ matrix.target }}.tar.gz

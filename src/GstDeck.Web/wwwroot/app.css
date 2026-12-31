@@ -63,3 +63,5 @@ button:disabled,.button.off { opacity:.5; cursor:default; } button.small,.button
 button.tile { display:block; } button.tile.on { background:#f1f9f9; color:var(--ink); }
 input,select,textarea { font-weight:400; } ::placeholder { color:#7b8a8e; } .amt .muted { font-weight:400; font-size:.86rem; }
 .head .lead { max-width:100ch; } .explain details,.card>details { margin:0; }
+.bar .grow>input { width:100% !important; } .scroll:has(>.compare) { width:fit-content; max-width:100%; }
+.flow { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }

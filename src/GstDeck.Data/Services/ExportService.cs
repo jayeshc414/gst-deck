@@ -81,6 +81,7 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
         foreach (var m in recs)
         {
             var p = m.PortalDoc;
+            if (m.Reason.StartsWith(Matcher.EnteredTwice, StringComparison.Ordinal)) continue; // a mistake in the books, not the supplier's
             if (m.Category == MatchCategory.MissingInPortal && m.Class != DocClass.BillOfEntry) rows.Add((m.Supplier, m.Gstin, m.Class == DocClass.ReducesCredit ? "Report this credit note in GSTR-1" : "Report this invoice in GSTR-1", m.BookNo, m.BookDate, m.BookTaxable, m.BookTax, m.Reason, m.CarriedFrom.Length > 0 ? m.CarriedFrom : w.Period.Label));
             else if (m.Category == MatchCategory.ValueMismatch) rows.Add((m.Supplier, m.Gstin, "Check the invoice, and amend GSTR-1 if it is wrong there", p!.DocNo, p.DocDate, m.BookTaxable, m.BookTax, m.Reason, m.CarriedFrom.Length > 0 ? m.CarriedFrom : w.Period.Label));
             else if (m.Category == MatchCategory.MissingInBooks && p!.Kind != DocKind.BillOfEntry && p.Bucket == PortalBucket.Normal) rows.Add((m.Supplier, m.Gstin, $"Send a copy of this {(p.Kind == DocKind.CreditNote ? "credit note" : "invoice")}", p.DocNo, p.DocDate, p.Taxable, p.Kind == DocKind.CreditNote ? -p.Tax : p.Tax, m.Reason, ""));

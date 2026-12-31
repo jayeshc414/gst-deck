@@ -128,12 +128,16 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         if (w.Stage < Stage.Working) w.Stage = Stage.Working;
     });
 
-    public Task SetImsDoneAsync(int id, bool done, Actor who) => Change(id, who, (db, w) =>
+    public Task SetImsDoneAsync(int id, bool done, Actor who) => Change(id, who, async (db, w) =>
     {
         who.Need(who.CanWork, "change this period"); NeedOpen(w);
+        if (done)
+        {
+            var left = await db.Matches.CountAsync(m => m.WorkspaceId == id && m.Source == PortalSource.Ims && m.PortalDocId != null && !db.ImsDecisions.Any(d => d.WorkspaceId == id && d.Key == m.Key));
+            if (left > 0) throw new UserException($"{left} IMS records are not decided yet.");
+        }
         (w.ImsDoneAt, w.ImsDoneBy) = done ? ((DateTime?)DateTime.UtcNow, who.Name) : (null, "");
         db.Log(who, done ? "IMS actions taken on the portal and GSTR-2B recomputed" : "IMS done mark removed", "", w.ClientId, id);
-        return Task.CompletedTask;
     });
 
     // ---- review ----------------------------------------------------------
