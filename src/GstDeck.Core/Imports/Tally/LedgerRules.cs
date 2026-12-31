@@ -36,7 +36,11 @@ public static partial class LedgerRules
     [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*%|@\s*(\d+(?:\.\d+)?)")] private static partial Regex PercentRx();
     [GeneratedRegex(@"(?<![\d.])(\d{1,2}(?:\.\d+)?)(?![\d.])")] private static partial Regex NumberRx();
 
-    public static bool IsRcm(string s) => RcmRx().IsMatch(s);
+    /// <summary>True for "under reverse charge", false for "Reverse charge: No" and "not under RCM".</summary>
+    public static bool IsRcm(string s) => RcmRx().Matches(s).Any(m => !DeniedBeforeRx().IsMatch(s[..m.Index]) && !DeniedAfterRx().IsMatch(s[(m.Index + m.Length)..]));
+    [GeneratedRegex(@"\b(not|non|without)\b(\W+(under|liable|subject|to|for|on|in|is|a|an|the|covered|by|attract\w*))*\W*$|(^|[,.;:(]\s*)no\W+$", I)] private static partial Regex DeniedBeforeRx();
+    // "RCM no. 45" is a document number, so a "no" followed by a figure is not a denial.
+    [GeneratedRegex(@"^\W*((is|applicable|supply|supplies)\W+)*(not\s+(applicable|attracted|applied|required|payable|leviable)|(no|n|nil|na|n\.a)\b(?!\W*\d))", I)] private static partial Regex DeniedAfterRx();
     public static bool IsControl(string s) => ControlRx().IsMatch(s);
     public static bool IsRoundOff(string s) => RoundRx().IsMatch(s);
 

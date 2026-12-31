@@ -186,7 +186,7 @@ public static class Register
         {
             var mine = by[l.Id].ToList();
             var held = mine.FirstOrDefault(f => Decisions.Withholds(f.Decision));
-            res[l.Id] = l.Tax <= 0 ? "Reduces ITC"
+            res[l.Id] = l.Tax == 0 ? "No tax" : l.Tax < 0 ? "Reduces ITC"
                 : held is not null ? held.Decision == Decision.FollowUp ? "Held: follow up" : held.Decision == Decision.Reverse ? "To be reversed" : "Not claimed"
                 : mine.Any(f => f.Decision == Decision.None) ? "To be decided"
                 : match.TryGetValue(l.Id, out var m) && (m.PortalDocId is not null || m.Category == MatchCategory.NotExpected) ? "Ready to claim" : "Not matched yet";

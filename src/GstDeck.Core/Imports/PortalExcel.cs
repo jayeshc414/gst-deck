@@ -43,7 +43,8 @@ public static class PortalExcel
             var (cols, first) = FindHeader(s);
             if (cols is null)
             {
-                if (s.Rows.Skip(6).Any(r => r.Any(c => Core.Gstin.IsValid(Cells.Text(c))))) throw new ImportException($"The headings of sheet \"{s.Name}\" are not the ones this version knows, so the file was not imported. Use the JSON download instead, and tell your admin.");
+                if (s.Rows.Any(HoldsAmounts)) throw new ImportException($"The headings of sheet \"{s.Name}\" are not the ones this version knows, so the file was not imported. Use the JSON download instead, and tell your admin.");
+                res.Totals.Notes.Add($"Sheet \"{s.Name}\" has no documents in it.");
                 continue;
             }
             var docs = new Dictionary<(string, string, DateOnly?, DocKind), PortalDocData>();
@@ -91,6 +92,9 @@ public static class PortalExcel
         PortalFiles.Finish(res);
         return res;
     }
+
+    /// <summary>A row of a document table: several cells, and at least one figure. Titles and headings have none.</summary>
+    private static bool HoldsAmounts(object?[] row) => row.Count(c => Cells.Text(c).Length > 0) >= 4 && row.Any(c => Cells.TryAmount(c, out var a) && a != 0);
 
     /// <summary>The portal uses two heading rows: a group heading above, for example "Invoice Details", and the column names below.</summary>
     private static (Columns?, int) FindHeader(Sheet s)

@@ -40,11 +40,23 @@ public sealed class SettingsService(IDbContextFactory<AppDb> dbf)
         if (s.DailyBackupsToKeep is < 1 or > 365) throw new UserException("Keep between 1 and 365 daily backups.");
         await using var db = await dbf.CreateDbContextAsync();
         var row = await db.Settings.FindAsync("app");
-        var old = row?.Value ?? "standard values";
+        var old = row is null ? new AppSettings() : JsonSerializer.Deserialize<AppSettings>(row.Value)!;
+        var changes = Plain(old).Zip(Plain(s)).Where(x => x.First != x.Second).Select(x => $"{x.First.Name}: {x.First.Value} to {x.Second.Value}").ToList();
+        if (changes.Count == 0) return;
         if (row is null) db.Settings.Add(row = new Setting { Key = "app" });
         row.Value = JsonSerializer.Serialize(s);
-        db.Log(who, "Settings changed", $"From {old} to {row.Value}");
+        db.Log(who, "Settings changed", string.Join("; ", changes));
         await db.SaveChangesAsync();
+    }
+
+    private static (string Name, string Value)[] Plain(AppSettings s)
+    {
+        static string Yes(bool b) => b ? "yes" : "no";
+        return
+        [
+            ("Tax difference allowed", $"₹{s.Match.TaxTolerance:0.00}"), ("Taxable value difference allowed", $"₹{s.Match.TaxableTolerance:0.00}"), ("Date difference allowed", $"{s.Match.DateToleranceDays} days"),
+            ("Match shortened or different numbers", Yes(s.Match.ApproximateNumbers)), ("A person may approve their own work", Yes(s.AllowSelfApproval)), ("Daily backups kept", $"{s.DailyBackupsToKeep}"),
+        ];
     }
 }
 
@@ -137,11 +149,18 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
         if (await db.Clients.Where(c => c.Gstin == edit.Gstin && c.Id != edit.Id).Select(c => c.Name).FirstOrDefaultAsync() is { } other) throw new UserException($"This GSTIN already belongs to {other}.");
         var c = edit.Id == 0 ? new Client { CreatedAt = DateTime.UtcNow } : await db.Clients.Include(x => x.Contacts).FirstOrDefaultAsync(x => x.Id == edit.Id) ?? throw new UserException("This client no longer exists.");
         var changes = new List<string>();
-        void Set<T>(string name, T old, T now, Action<T> set) { if (!Equals(old, now)) { changes.Add($"{name}: {(old is null or "" ? "(blank)" : old)} to {(now is null or "" ? "(blank)" : now)}"); set(now); } }
+        void Set<T>(string name, T old, T now, Action<T> set, Func<T, string?>? show = null)
+        {
+            if (Equals(old, now)) return;
+            string Text(T v) => (show is null ? v?.ToString() : show(v)) is { Length: > 0 } t ? t : "(blank)";
+            changes.Add($"{name}: {Text(old)} to {Text(now)}"); set(now);
+        }
+        var staff = edit.AssignedToId is "" ? null : edit.AssignedToId;
+        var names = await db.Users.Where(u => u.Id == staff || u.Id == c.AssignedToId).ToDictionaryAsync(u => u.Id, u => u.DisplayName);
         if (c.IsActive != edit.IsActive) who.Need(who.IsAdmin || edit.Id == 0, "close or reopen a client");
         if (c.Id != 0 && c.Gstin != edit.Gstin && await db.Workspaces.AnyAsync(w => w.ClientId == c.Id)) throw new UserException("This client already has work under the old GSTIN. A new GSTIN is a new registration, so add it as a new client.");
         Set("Name", c.Name, edit.Name, v => c.Name = v); Set("GSTIN", c.Gstin, edit.Gstin, v => c.Gstin = v); Set("Filer", c.Filer, edit.Filer, v => c.Filer = v);
-        Set("State", c.StateCode, Gstin.StateOf(edit.Gstin)!, v => c.StateCode = v); Set("Assigned staff", c.AssignedToId, edit.AssignedToId is "" ? null : edit.AssignedToId, v => c.AssignedToId = v);
+        Set("State", c.StateCode, Gstin.StateOf(edit.Gstin)!, v => c.StateCode = v); Set("Assigned staff", c.AssignedToId, staff, v => c.AssignedToId = v, v => v is null ? "" : names.GetValueOrDefault(v, v));
         Set("Notes", c.Notes, edit.Notes, v => c.Notes = v); Set("Active", c.IsActive, edit.IsActive, v => c.IsActive = v);
         static string Show(IEnumerable<ClientContact> l) => string.Join("; ", l.Select(x => $"{x.Name}/{x.Role}/{x.Phone}/{x.Email}"));
         var contacts = edit.Contacts.Where(x => (x.Name + x.Phone + x.Email).Trim().Length > 0).ToList();

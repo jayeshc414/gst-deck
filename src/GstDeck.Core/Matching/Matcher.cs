@@ -13,7 +13,7 @@ public sealed record MatchSettings
 public enum MatchCategory
 {
     Exact, Probable, ValueMismatch, MissingInPortal, MissingInBooks,
-    /// <summary>In one place only, and rightly so: for example reverse charge, which never goes to IMS.</summary>
+    /// <summary>In one place only, and rightly so: for example reverse charge, which never goes to IMS, or a purchase with no tax.</summary>
     NotExpected,
 }
 
@@ -99,6 +99,8 @@ public static class Matcher
         var booksPer = books.Where(b => b.Gstin.Length > 0).GroupBy(b => b.Gstin).ToDictionary(g => g.Key, g => g.Count());
         foreach (var b in freeB)
         {
+            // Exempt or unregistered purchases. A supplier may still report them, so they were tried above.
+            if (b.Tax == 0) { results.Add(new(MatchCategory.NotExpected, $"No tax in books, so there is no credit to look for in {where}", b, null)); continue; }
             var why = b.PossibleDuplicate ? EnteredTwice
                 : b.Class == DocClass.BillOfEntry ? $"This import is not in {where}"
                 : b.Gstin.Length == 0 ? $"Books have no supplier GSTIN, and no document in {where} has this number and amount"

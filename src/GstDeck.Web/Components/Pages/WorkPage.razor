@@ -100,7 +100,7 @@
         ];
         StateHasChanged();
     }
-    private static int Order(string s) => s switch { "Ready to claim" => 0, "Reduces ITC" => 1, "To be decided" => 2, "Not matched yet" => 3, "Held: follow up" => 4, "To be reversed" => 5, _ => 6 };
-    private static string Colour(string s) => s switch { "Ready to claim" => "green", "Reduces ITC" => "grey", "To be decided" => "amber", "Not matched yet" => "blue", _ => "red" };
-    private static string Meaning(string s) => s switch { "Ready to claim" => "Matched, and nothing is left to decide", "Reduces ITC" => "Returns and reversals", "To be decided" => "Someone must decide an exception first", "Not matched yet" => "GSTR-2B is not imported", "Held: follow up" => "Waiting for the supplier or the client", "To be reversed" => "Decided: reverse it", _ => "Decided: do not claim" };
+    private static int Order(string s) => s switch { "Ready to claim" => 0, "Reduces ITC" => 1, "To be decided" => 2, "Not matched yet" => 3, "Held: follow up" => 4, "To be reversed" => 5, "No tax" => 7, _ => 6 };
+    private static string Colour(string s) => s switch { "Ready to claim" => "green", "Reduces ITC" or "No tax" => "grey", "To be decided" => "amber", "Not matched yet" => "blue", _ => "red" };
+    private static string Meaning(string s) => s switch { "Ready to claim" => "Matched, and nothing is left to decide", "Reduces ITC" => "Returns and reversals", "No tax" => "Exempt or unregistered purchases, so there is no credit", "To be decided" => "Someone must decide an exception first", "Not matched yet" => "GSTR-2B is not imported", "Held: follow up" => "Waiting for the supplier or the client", "To be reversed" => "Decided: reverse it", _ => "Decided: do not claim" };
 }

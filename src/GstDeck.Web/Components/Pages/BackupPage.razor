@@ -8,10 +8,12 @@
 <div class="card"><p>A backup is one zip with the database and all uploaded files. One is made every day while the app runs. They are kept on this PC in <span class="mono">@Paths.Backups</span>.</p>
     <p class="alert warn">If this PC fails, backups on it are lost too. Download one often and keep it on another drive. A backup holds client data and is not encrypted, so keep it safe.</p>
     <div class="bar"><button class="main" disabled="@Busy" @onclick="Make">@(Busy ? "Working…" : "Make a backup now")</button><Upload Text="Add a backup file" Accept=".zip" Url="/api/backup" OnSaved="_ => LoadAsync()" /></div></div>
-<Paged Items="_files" Empty="No backups yet."><Head><th>File</th><th>Made</th><th class="n">Size</th><th></th><th></th></Head>
-    <Row Context="f"><tr><td class="mono">@f.Name</td><td class="nw">@Clock.Show(f.LastWriteTimeUtc)</td><td class="n">@Show.Size(f.Length)</td><td><a href="/download/backup/@f.Name" download>Download</a></td><td><ConfirmButton Class="small" Disabled="Busy" Text="Restore" Question="Replace everything with this backup? Work done after it goes out of the app. The present state is saved first." OnYes="() => Restore(f)" /></td></tr></Row></Paged>
+<Paged Items="_files" Empty="No backups yet."><Head><th>File</th><th>What it is</th><th>Made</th><th class="n">Size</th><th></th><th></th></Head>
+    <Row Context="f"><tr><td class="mono">@f.Name</td><td>@Kind(f.Name)</td><td class="nw">@Clock.Show(f.LastWriteTimeUtc)</td><td class="n">@Show.Size(f.Length)</td><td><a href="/download/backup/@f.Name" download>Download</a></td><td><ConfirmButton Class="small" Disabled="Busy" Text="Restore" Question="Replace everything with this backup? Work done after it goes out of the app. The present state is saved first." OnYes="() => Restore(f)" /></td></tr></Row></Paged>
 @code {
     private IReadOnlyList<FileInfo> _files = [];
+    private static string Kind(string name) => name.EndsWith("-daily.zip") ? "Daily backup" : name.EndsWith("-manual.zip") ? "Made by a person" : name.EndsWith("-before-restore.zip") ? "Saved before a restore"
+        : name.EndsWith("-before-update.zip") ? "Saved before an app update. Database only, without the uploaded files" : name.EndsWith("-uploaded.zip") ? "Added from another place" : "";
     protected override Task LoadAsync() { _files = Svc.List(); return Task.CompletedTask; }
     private Task Make() => Run(async () => { await Task.Run(() => Svc.CreateAsync("manual", Me)); await LoadAsync(); }, "Backup made.");
     private Task Restore(FileInfo f) => Run(async () => { await Task.Run(() => Svc.RestoreAsync(f.FullName, Me)); await LoadAsync(); }, "Restored. Everyone should reload their pages. Users and passwords are as they were in the backup.");

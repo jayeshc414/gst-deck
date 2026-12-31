@@ -23,17 +23,18 @@ public static partial class Validator
             var on = l.InvoiceDate ?? l.VoucherDate ?? period.Start;
             var gst = l.Cgst + l.Sgst + l.Igst;
             var reversal = l.Nature == Nature.Reversal;
+            var noTax = l.Tax == 0; // exempt or unregistered purchases: no credit depends on their details
 
             // GSTIN. Imports, reversals and reverse charge can rightly have none.
             if (l.SupplierGstin.Length == 0)
             {
-                if (l.Nature == Nature.Normal) Add("GSTIN_MISSING", "Supplier GSTIN is missing", "ITC needs the supplier's GSTIN. Add it to the supplier ledger in Tally or to the file.");
+                if (l.Nature == Nature.Normal && !noTax) Add("GSTIN_MISSING", "Supplier GSTIN is missing", "ITC needs the supplier's GSTIN. Add it to the supplier ledger in Tally or to the file.");
             }
             else if (Gstin.Problem(l.SupplierGstin) is { } bad) Add("GSTIN_INVALID", "Supplier GSTIN is not valid", $"{l.SupplierGstin}: {bad}.");
             else if (l.SupplierGstin == clientGstin && !reversal) Add("GSTIN_OWN", "Supplier GSTIN is the client's own", "The client's own GSTIN is entered as the supplier's.");
 
             // Missing fields.
-            if (!reversal)
+            if (!reversal && !noTax)
             {
                 var missing = new List<string>();
                 if (l.InvoiceNo.Length == 0) missing.Add("supplier invoice number");
@@ -43,7 +44,7 @@ public static partial class Validator
                 if (l.VoucherNo.Length == 0 && l.InvoiceNo.Length == 0) missing.Add("voucher number");
                 if (missing.Count > 0) Add("MISSING_FIELD", "Details are missing", $"Missing: {string.Join(", ", missing)}.");
             }
-            if (l.InvoiceNo.Length > 0 && l.Nature is Nature.Normal)
+            if (l.InvoiceNo.Length > 0 && l.Nature is Nature.Normal && !noTax)
             {
                 var max = rules.InvoiceNumberLength(on);
                 if (l.InvoiceNo.Length > max) Add("INVOICE_NUMBER", "Invoice number is too long", $"\"{l.InvoiceNo}\" has {l.InvoiceNo.Length} characters. A tax invoice number has at most {max}.");
@@ -78,6 +79,7 @@ public static partial class Validator
                 }
                 else Add("RATE_UNUSUAL", "GST rate is not clear", $"The tax works out to {actual:0.##}% of the taxable value, which is not a GST rate.");
             }
+            else if (l is { Rate: > 0, Taxable: not (null or 0) } && noTax) Add("RATE_MISMATCH", "Tax does not match the rate", $"The rate says {l.Rate:0.##}%, but the row has no tax. If tax was charged, it is missing from the books or the file.");
             else if (l.Rate is null && gst != 0 && !reversal) Add("RATE_UNUSUAL", "GST rate is not clear", "Neither the ledger name nor the amounts give the rate.");
         }
 

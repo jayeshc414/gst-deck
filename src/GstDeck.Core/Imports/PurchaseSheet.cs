@@ -155,7 +155,7 @@ public static class PurchaseSheet
         var res = new PurchaseImport();
         var read = AmountFields.ToDictionary(f => f, _ => 0m); var kept = AmountFields.ToDictionary(f => f, _ => 0m); var left = AmountFields.ToDictionary(f => f, _ => 0m);
         var otherTax = new decimal[heads.Count];
-        var badCells = new List<string>(); var badDates = 0; var totals = 0; var flipped = 0;
+        var badCells = new List<string>(); var badDates = 0; var totals = 0; var flipped = 0; var creditNotes = 0;
         var rates = knownRates.ToArray();
 
         for (var i = map.HeaderRow; i < sheet.Rows.Count; i++)
@@ -205,6 +205,7 @@ public static class PurchaseSheet
                 PlaceOfSupply = States.Parse(T(PurchaseField.PlaceOfSupply)) ?? T(PurchaseField.PlaceOfSupply),
             };
             if (FixSigns(line)) flipped++;
+            if (line.Tax > 0 && line.VoucherType.Contains("credit note", StringComparison.OrdinalIgnoreCase)) creditNotes++;
             line.Nature = rcm ? Nature.ReverseCharge
                 : line.VoucherType.Contains("import", StringComparison.OrdinalIgnoreCase) ? Nature.Import
                 : line.Tax < 0 && line.Taxable is null or 0 && line.InvoiceNo.Length == 0 ? Nature.Reversal : Nature.Normal;
@@ -228,6 +229,7 @@ public static class PurchaseSheet
         foreach (var f in AmountFields.Where(f => totals == 1 && left[f] != 0 && left[f] != kept[f]))
             res.Warnings.Add($"{Label(f)}: the file's own total is {Money.Show(left[f])} but its rows add up to {Money.Show(kept[f])}.");
         if (flipped > 0) res.Totals.Notes.Add($"{flipped} debit note rows had plus amounts in the file. They are held as minus amounts in the register, because they reduce credit.");
+        if (creditNotes > 0) res.Warnings.Add($"{creditNotes} credit note row{(creditNotes == 1 ? " has" : "s have")} plus amounts, so {(creditNotes == 1 ? "it adds" : "they add")} to the credit. A credit note from a supplier reduces it. If that is what they are, put a minus before the amounts in the file and import it again.");
         if (badDates > 0) res.Warnings.Add($"{badDates} dates could not be read. Those rows are imported with the date blank and listed as missing.");
         if (res.Lines.Count == 0) throw new ImportException("No purchase rows were found. Check the sheet and the heading row.");
         return res;

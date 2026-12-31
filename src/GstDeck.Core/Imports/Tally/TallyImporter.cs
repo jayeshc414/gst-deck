@@ -27,6 +27,8 @@ public sealed class TallyImport
     public List<Adjustment> Adjustments { get; } = [];
     /// <summary>Bills fully paid according to the file: party, bill reference, date the last part was paid.</summary>
     public Dictionary<(string Party, string Bill), DateOnly> Paid { get; } = [];
+    /// <summary>What was left out because Tally itself keeps it out of the accounts, such as purchase orders. Blank when there was none.</summary>
+    public string NotInAccounts { get; set; } = "";
     public DateOnly? FirstVoucher { get; set; }
     public DateOnly? LastVoucher { get; set; }
     public IEnumerable<LedgerUsage> Unclassified => Ledgers.Where(l => l.Class.Use == LedgerUse.Unclassified);
@@ -41,6 +43,12 @@ public static class TallyImporter
     private static readonly string[] BaseGroups = ["Purchase Accounts", "Direct Expenses", "Indirect Expenses", "Fixed Assets", "Stock-in-Hand"];
     private static readonly string[] PartyGroups = ["Sundry Creditors", "Sundry Debtors"];
     private static readonly string[] StandardTypes = ["Purchase", "Journal", "Debit Note", "Credit Note", "Payment", "Receipt", "Contra", "Sales"];
+    /// <summary>Orders, stock movements and provisional entries. Tally does not post them to any ledger, although they may show GST.</summary>
+    private static readonly HashSet<string> OutsideAccounts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Purchase Order", "Sales Order", "Job Work In Order", "Job Work Out Order", "Receipt Note", "Delivery Note", "Rejections In", "Rejections Out",
+        "Material In", "Material Out", "Stock Journal", "Physical Stock", "Attendance", "Memorandum", "Reversing Journal",
+    };
 
     private sealed record Master(string Parent, string Gstin, string DutyHead);
     private sealed class Totals
@@ -97,6 +105,7 @@ public static class TallyImporter
         Totals Tot(string l) => totals.TryGetValue(l, out var t) ? t : totals[l] = new Totals();
         var bills = new Dictionary<(string, string), List<(DateOnly Date, decimal Amount, bool New)>>();
         int outside = 0, notInBooks = 0, vouchers = 0, noDate = 0;
+        var notPosted = new SortedDictionary<string, (int Count, decimal Gst)>(StringComparer.OrdinalIgnoreCase);
         var firstUse = new Dictionary<string, List<BookLine>>();
 
         foreach (var v in TallyXml.Read(path, "VOUCHER"))
@@ -112,6 +121,14 @@ public static class TallyImporter
             if (res.FirstVoucher is null || date < res.FirstVoucher) res.FirstVoucher = date;
             if (res.LastVoucher is null || date > res.LastVoucher) res.LastVoucher = date;
 
+            var raw = v.Get("VOUCHERTYPENAME"); if (raw.Length == 0) raw = v.VoucherTypeAttribute ?? "";
+            if (OutsideAccounts.Contains(MadeFrom(raw, types)))
+            {
+                if (!period.Contains(date)) { outside++; continue; }
+                var gst = Entries(v, [], date).Where(e => Class(e.Ledger) is not null).Sum(e => Math.Abs(e.Amount)); var sum = notPosted.GetValueOrDefault(raw);
+                notPosted[raw] = (sum.Count + 1, sum.Gst + gst);
+                continue;
+            }
             var entries = Entries(v, bills, date);
             if (!period.Contains(date)) { outside++; continue; }
 
@@ -145,7 +162,7 @@ public static class TallyImporter
             }
             if (input.Count == 0) continue;
 
-            var no = v.Get("VOUCHERNUMBER"); var raw = v.Get("VOUCHERTYPENAME"); if (raw.Length == 0) raw = v.VoucherTypeAttribute ?? "";
+            var no = v.Get("VOUCHERNUMBER");
             var narration = v.Get("NARRATION"); var type = BaseType(raw, types);
             var party = v.Get("PARTYLEDGERNAME", "PARTYNAME");
             if (party.Length == 0) party = entries.Select(e => e.Ledger).FirstOrDefault(n => InGroup(n, PartyGroups))
@@ -179,7 +196,7 @@ public static class TallyImporter
                 line.PlaceOfSupply = States.Parse(v.Get("PLACEOFSUPPLY")) ?? v.Get("PLACEOFSUPPLY");
                 line.BillRef = entries.FirstOrDefault(e => e.Bill.Length > 0 && e.Ledger == party).Bill ?? "";
                 line.Ledgers = string.Join(", ", entries.Select(e => e.Ledger).Where(IsBase).Distinct());
-                if (LedgerRules.IsRcm(raw + " " + narration)) line.Nature = Nature.ReverseCharge;
+                if (LedgerRules.IsRcm(raw) || LedgerRules.IsRcm(narration)) line.Nature = Nature.ReverseCharge;
                 else if (line.Nature == Nature.Normal && raw.Contains("import", StringComparison.OrdinalIgnoreCase)) line.Nature = Nature.Import;
                 if (line.Nature == Nature.Normal && line.Taxable is null && line.Tax < 0)
                 {
@@ -233,6 +250,11 @@ public static class TallyImporter
             res.Totals.Rows.Add(new ControlRow { Name = $"All {head.ToString().ToUpperInvariant()} input ledgers, net, against the register", Read = net, InRegister = reg });
         }
         res.Totals.Notes.Add($"{vouchers:N0} vouchers read. {outside:N0} are outside {period.Label}. {notInBooks:N0} are cancelled, optional or deleted in Tally.");
+        if (notPosted.Count > 0)
+        {
+            res.NotInAccounts = $"Tally does not post these to the accounts, so they are not in the register: {string.Join(", ", notPosted.Select(t => $"{t.Value.Count:N0} {t.Key} (GST shown on them: {Money.Show(t.Value.Gst)})"))}.";
+            res.Totals.Notes.Add(res.NotInAccounts);
+        }
         if (noDate > 0) res.Totals.Notes.Add($"{noDate:N0} vouchers have no date and were not used.");
         if (res.Adjustments.Count > 0) res.Totals.Notes.Add($"{res.Adjustments.Count:N0} month-end GST adjustment lines were left out. They are listed separately.");
         return res;
@@ -262,6 +284,14 @@ public static class TallyImporter
         // Item invoices keep the purchase ledger only in the stock lines. If the ledger lines already balance, the stock lines repeat them.
         if (alloc.Count > 0 && (Math.Abs(top.Sum(e => e.Amount)) > 1 || !alloc.Any(a => top.Any(t => t.Ledger == a.Ledger)))) top.AddRange(alloc);
         return top;
+    }
+
+    /// <summary>The Tally type that a firm's own voucher type was made from. "PO Mumbai" gives "Purchase Order".</summary>
+    private static string MadeFrom(string type, Dictionary<string, string> types)
+    {
+        var seen = new HashSet<string> { type };
+        while (types.TryGetValue(type, out var from) && from.Length > 0 && seen.Add(from)) type = from;
+        return type;
     }
 
     private static string BaseType(string raw, Dictionary<string, string> types)

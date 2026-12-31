@@ -225,6 +225,17 @@ public class MonthTests
     }
 
     [Fact]
+    public async Task A_purchase_without_tax_raises_no_questions()
+    {
+        using var app = new TestApp(); await app.UsersAsync(); var w = await app.OpenAsync(); var imports = app.Get<ImportService>();
+        await using var s = new MemoryStream("Invoice No,Supplier,Taxable Value,CGST,SGST\nZ-1,Farm shop,5000,0,0\n"u8.ToArray());
+        var id = (await imports.StoreAsync(w, FileKind.PurchaseSheet, "exempt.csv", s, app.Staff)).Id; await imports.ImportSheetAsync(id, (await imports.PreviewSheetAsync(id)).Suggested, false, app.Staff);
+        await app.PortalAsync(w, FileKind.Gstr2b, "gstr2b-2026-10.json");
+        var lines = await app.Get<ReconService>().LinesAsync(w); var finds = await app.Get<WorkService>().FindingsAsync(w); Assert.DoesNotContain(finds, f => f.Party == "Farm shop");
+        Assert.Equal("No tax", Assert.Single(Register.Status(lines, await app.Get<ReconService>().MatchesAsync(w, PortalSource.Gstr2b), finds)).Value);
+    }
+
+    [Fact]
     public async Task Payment_date_answers_the_180_day_question()
     {
         using var app = new TestApp(); var w = await app.ReadyAsync(); var works = app.Get<WorkService>();
@@ -270,6 +281,14 @@ public class SafetyTests
     }
 
     [Fact]
+    public async Task The_copy_before_an_update_holds_the_latest_work_and_can_be_restored()
+    {
+        using var app = new TestApp(); await app.UsersAsync(); await app.OpenAsync(); var backup = app.Get<IBackupService>(); // the new client is still in the database's side file
+        var zip = await backup.BeforeUpdateAsync(); Assert.Contains(backup.List(), f => f.FullName == zip && f.Name.EndsWith("-before-update.zip"));
+        await app.OpenAsync("27ZZZZZ0102Z1ZN"); await backup.RestoreAsync(zip, app.Admin); Assert.Single(await app.Get<ClientService>().ListAsync());
+    }
+
+    [Fact]
     public async Task Damaged_backup_changes_nothing()
     {
         using var app = new TestApp(); await app.UsersAsync(); await app.OpenAsync(); var bad = Path.Combine(app.Folder, "backups", "gstdeck-bad.zip"); await File.WriteAllTextAsync(bad, "not a zip");
@@ -290,6 +309,16 @@ public class SafetyTests
     {
         using var app = new TestApp(); await app.UsersAsync(); await using var db = await app.Get<IDbContextFactory<AppDb>>().CreateDbContextAsync();
         var a = await db.Audit.FirstAsync(); a.Details = "changed"; await Assert.ThrowsAnyAsync<Exception>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task History_uses_names_and_plain_words()
+    {
+        using var app = new TestApp(); await app.UsersAsync(); await app.OpenAsync(); var clients = app.Get<ClientService>(); var c = Assert.Single(await clients.ListAsync());
+        c.AssignedToId = app.Staff.Id; await clients.SaveAsync(c, app.Admin); await app.Get<SettingsService>().SaveAsync(new AppSettings { AllowSelfApproval = true }, app.Admin); await app.Get<SettingsService>().SaveAsync(new AppSettings { AllowSelfApproval = true }, app.Admin);
+        var log = await app.Get<WorkService>().AuditAsync(null, null, "", 500);
+        Assert.Equal("Assigned staff: (blank) to Staff Person", log.Single(a => a.Action == "Client changed").Details);
+        Assert.Equal("A person may approve their own work: no to yes", log.Single(a => a.Action == "Settings changed").Details); // the second save changed nothing
     }
 
     [Fact]

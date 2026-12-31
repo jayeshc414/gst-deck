@@ -21,7 +21,9 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **A second import replaces the first**, unless the person chooses to add to it. Uploaded files are never deleted.
 - **A tax ledger is classified by its name and group, never by a guess.** "CGST 9%" under Duties & Taxes is always asked. The answer is kept for the client.
 - **Month-end adjustments are left out only when the entry credits the input ledger to move the balance.** If it also has an expense line, it is shown as an exception, because it may be a real reversal.
-- **Nothing is corrected quietly.** A missing GSTIN stays missing.
+- **Orders, stock notes and provisional entries in Tally are not purchases.** Tally does not post them to any ledger. They stay out of the register, and the control totals say how many there were and how much GST they showed.
+- **A purchase without tax raises no questions**, because no credit depends on it.
+- **Nothing is corrected quietly.** A missing GSTIN stays missing. A supplier's credit note typed with plus amounts gives a warning.
 - A GSTR-2B or IMS file of another client or month is refused.
 
 ## Matching
@@ -62,6 +64,7 @@ The 57th GST Council meeting (8 October 2026) recommended changes. They are not 
 - **SQL Server later**: the queries avoid SQLite-only features. It needs the provider line in `Program.cs`, new migrations, and its own backup service behind `IBackupService`. It has not been tried.
 - Amounts are kept as exact decimals, never as floating point.
 - Tally XML is read as a stream. A test reads 60,000 vouchers within a memory limit.
+- **Before an app update changes the database, a copy of it is saved** and listed on the Backup page.
 
 ## Network
 

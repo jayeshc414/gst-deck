@@ -206,6 +206,13 @@ public class MatcherTests
     }
 
     [Fact]
+    public void A_purchase_without_tax_is_not_called_missing()
+    {
+        var r = Assert.Single(Run([B("A/1", Day, 100, 0)], [])); Assert.Equal(MatchCategory.NotExpected, r.Category); Assert.Contains("no tax", r.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(MatchCategory.Exact, One(B("A/1", Day, 100, 0), P("A/1", Day, 100, 0)).Category); // some suppliers do report them
+    }
+
+    [Fact]
     public void Nothing_is_lost_or_used_twice()
     {
         var rnd = new Random(7);
@@ -245,6 +252,8 @@ public class CheckTests
     [Theory, MemberData(nameof(Bad))]
     public void Problems_are_found(string code, Action<BookLine> change) => Assert.Contains(V(L(change)), f => f.Code == code && f.Reason.Length > 0);
 
+    [Fact] public void A_purchase_without_tax_needs_no_gstin_or_invoice_number() => Assert.Empty(V(L(l => { l.Cgst = l.Sgst = 0; l.Rate = 0; l.SupplierGstin = l.InvoiceNo = ""; l.InvoiceDate = null; })));
+    [Fact] public void A_rate_with_no_tax_is_asked_about() => Assert.Contains(V(L(l => l.Cgst = l.Sgst = 0)), f => f.Code == "RATE_MISMATCH");
     [Fact] public void Twelve_percent_was_usual_before_the_change() => Assert.DoesNotContain(V(L(l => { l.Rate = 12; l.Cgst = l.Sgst = 60; l.InvoiceDate = D(2025, 9, 1); })), f => f.Code == "RATE_OLD");
     [Fact] public void Two_rate_rows_are_not_a_duplicate() => Assert.DoesNotContain(V(L(), L(l => { l.Rate = 5; l.Cgst = l.Sgst = 25; })), f => f.Code == "DUPLICATE");
     [Fact] public void A_second_voucher_is_a_duplicate() => Assert.Single(V(L(), L(l => { l.VoucherNo = "2"; l.InvoiceNo = "A-01"; })), f => f.Code == "DUPLICATE");

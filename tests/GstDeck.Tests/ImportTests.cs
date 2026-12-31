@@ -86,6 +86,31 @@ public class TallyTests
         Assert.Equal(-9, Assert.Single(r.Lines).Cgst); Assert.Empty(r.Adjustments);
     }
 
+    private static IEnumerable<(string, decimal, string)> Bill(decimal value) => [("S", -value * 1.18m, ""), ("Goods", value, ""), ("Input CGST 9%", value * .09m, ""), ("Input SGST 9%", value * .09m, "")];
+
+    [Theory] // name in the file, and the Tally type it is made from
+    [InlineData("Purchase Order", "Purchase Order")] [InlineData("PO Mumbai", "Purchase Order")] [InlineData("Receipt Note", "Receipt Note")] [InlineData("Memorandum", "")]
+    public void Vouchers_that_tally_keeps_out_of_the_accounts_are_left_out_and_reported(string type, string parent)
+    {
+        var r = Small(t => { t.Voucher("Purchase", "1", Day, "S", Bill(100), "A1", Day); t.Voucher(type, "2", Day, "S", Bill(1000), "A2", Day); }, masters: t => { if (parent.Length > 0) t.Type(type, parent); });
+        Assert.Equal("1", Assert.Single(r.Lines).VoucherNo); Assert.True(r.Totals.Balanced);
+        Assert.Contains(type, r.NotInAccounts); Assert.Contains("180.00", r.NotInAccounts); Assert.Contains(r.NotInAccounts, r.Totals.Notes);
+    }
+
+    [Fact]
+    public void A_purchase_type_that_is_only_named_like_an_order_still_counts()
+    {
+        var r = Small(t => t.Voucher("Purchase Order", "1", Day, "S", Bill(100), "A1", Day), masters: t => t.Type("Purchase Order", "Purchase"));
+        Assert.Equal("Purchase", Assert.Single(r.Lines).VoucherType); Assert.Empty(r.NotInAccounts);
+    }
+
+    [Theory]
+    [InlineData("Freight under reverse charge", true)] [InlineData("Being RCM on legal fees, bill no 45", true)] [InlineData("Invoice no 45 RCM", true)]
+    [InlineData("Supply attracts reverse charge: Yes", true)] [InlineData("RCM no. 45/2026", true)] [InlineData("GST not paid yet under RCM", true)] [InlineData("RCM not applicable up to Sep, RCM from Oct", true)]
+    [InlineData("Reverse charge applicable: No", false)] [InlineData("Rent for Oct. No RCM", false)] [InlineData("Supplies attract reverse charge (N)", false)]
+    [InlineData("Reverse charge: No", false)] [InlineData("RCM - N", false)] [InlineData("not under reverse charge", false)] [InlineData("Reverse charge not applicable", false)] [InlineData("Office rent", false)]
+    public void Reverse_charge_in_words(string narration, bool yes) => Assert.Equal(yes, LedgerRules.IsRcm(narration));
+
     [Fact] public void Unbalanced_voucher_is_noted() => Assert.Contains(Small(t => t.Voucher("Purchase", "1", Day, "S", [("S", -500, ""), ("Goods", 100, ""), ("Input CGST 9%", 9, ""), ("Input SGST 9%", 9, "")])).Notes, n => n.Code == "UNBALANCED");
     [Fact] public void No_masters_is_refused() { var p = Temp("<ENVELOPE><VOUCHER><DATE>20261001</DATE></VOUCHER></ENVELOPE>"); try { Assert.Contains("no ledger masters", Assert.Throws<ImportException>(() => Read(p)).Message); } finally { File.Delete(p); } }
     [Fact] public void A_cut_off_file_is_refused()
@@ -163,6 +188,12 @@ public class SheetTests
     [Fact] public void A_wrong_total_row_is_reported() => Assert.Contains("own total", Assert.Single(Read(Csv("Invoice No,Party,CGST,SGST\nA1,S,9,9\nA2,S,9,9\n,Total,20,18\n")).Warnings));
     [Fact] public void A_row_with_tax_but_no_number_is_kept() => Assert.Equal(2, Read(Csv("Invoice No,Party,CGST,SGST\nA1,S,9,9\n,Some supplier,9,9\n")).Lines.Count);
     [Fact]
+    public void Credit_notes_with_plus_amounts_are_questioned()
+    {
+        Assert.Contains("credit note", Assert.Single(Read(Csv("Invoice No,Voucher Type,Taxable Value,CGST,SGST\nA1,Purchase,100,9,9\nC1,Credit Note,50,4.5,4.5\n")).Warnings));
+        Assert.Empty(Read(Csv("Invoice No,Voucher Type,Taxable Value,CGST,SGST\nC1,Credit Note,-50,-4.5,-4.5\n")).Warnings);
+    }
+    [Fact]
     public void A_saved_mapping_is_used_again_when_columns_move()
     {
         var one = Csv("Doc,Who,Input A,SGST\nA1,S,9,9\n"); var m = PurchaseSheet.Suggest(one, null); m.Columns["Input A"] = PurchaseField.Cgst; m.Columns["Doc"] = PurchaseField.InvoiceNo;
@@ -212,6 +243,16 @@ public class PortalTests
     {
         var json = File.ReadAllText(Sample("gstr2b-2026-10.json")).Replace("\"cdnr\": [", "\"newtable\": [");
         Assert.Contains(PortalFiles.Read(new MemoryStream(Encoding.UTF8.GetBytes(json)), "a.json", PortalSource.Gstr2b).Warnings, w => w.Contains("newtable"));
+    }
+
+    [Fact]
+    public void A_sheet_with_unknown_headings_is_refused_only_when_it_holds_amounts()
+    {
+        using var f = File.OpenRead(Sample("gstr2b-2026-10.xlsx")); var good = Cells.ReadWorkbook(f, "a.xlsx");
+        PortalImport With(params object?[][] rows) => PortalExcel.Read([.. good.Where(s => s.Name != "IMPG"), new Sheet("IMPG", [.. rows])], PortalSource.Gstr2b);
+        object?[] heads = ["Slip", "Harbour", "Paper", "Day", "Worth", "Duty"]; // an import has no GSTIN to give it away
+        Assert.Contains("IMPG", Assert.Throws<ImportException>(() => With(heads, ["1", "INMAA1", "7654321", "05/10/2026", 50000d, 9000d])).Message);
+        Assert.Contains(With(heads).Totals.Notes, n => n.Contains("IMPG"));
     }
 
     [Fact]

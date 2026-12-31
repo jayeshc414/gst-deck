@@ -21,10 +21,10 @@ public static class Startup
         var dbf = sp.GetRequiredService<IDbContextFactory<AppDb>>();
         await using (var db = await dbf.CreateDbContextAsync())
         {
-            var pending = (await db.Database.GetPendingMigrationsAsync()).Any() && (await db.Database.GetAppliedMigrationsAsync()).Any();
-            // An app update may change the database, so keep a copy from before.
-            if (pending) File.Copy(paths.Database, Path.Combine(paths.Backups, $"before-update-{DateTime.UtcNow:yyyyMMddHHmmss}.db"));
+            var update = (await db.Database.GetPendingMigrationsAsync()).Any() && (await db.Database.GetAppliedMigrationsAsync()).Any();
+            var saved = update ? await sp.GetRequiredService<IBackupService>().BeforeUpdateAsync() : "";
             await db.Database.MigrateAsync();
+            if (update) { db.Log(Actor.System, "App updated", $"The database was changed for the new version. The state before it was saved as {Path.GetFileName(saved)}"); await db.SaveChangesAsync(); }
             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL");
         }
         await using (var scope = sp.CreateAsyncScope())

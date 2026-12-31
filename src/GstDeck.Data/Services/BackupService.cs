@@ -10,6 +10,8 @@ namespace GstDeck.Data.Services;
 public interface IBackupService
 {
     Task<string> CreateAsync(string label, Actor who, CancellationToken ct = default);
+    /// <summary>Saves the database before a new app version changes it. The uploaded files are left out, because an update never touches them.</summary>
+    Task<string> BeforeUpdateAsync();
     IReadOnlyList<FileInfo> List();
     Task RestoreAsync(string zipPath, Actor who, CancellationToken ct = default);
     Task DailyAsync(int keep);
@@ -38,7 +40,14 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
         finally { One.Release(); }
     }
 
-    private async Task<string> WriteAsync(string label, CancellationToken ct)
+    public async Task<string> BeforeUpdateAsync()
+    {
+        await One.WaitAsync();
+        try { return await WriteAsync("before-update", default, databaseOnly: true); }
+        finally { One.Release(); }
+    }
+
+    private async Task<string> WriteAsync(string label, CancellationToken ct, bool databaseOnly = false)
     {
         var name = $"gstdeck-{Clock.Local(DateTime.UtcNow):yyyyMMdd-HHmmss-fff}-{label}.zip";
         var copy = Path.Combine(paths.Temp, Guid.NewGuid() + ".db"); var part = Path.Combine(paths.Temp, name + ".part");
@@ -51,7 +60,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
                 src.BackupDatabase(dst); // a consistent copy even while people are working
             }
             // List the files after the database copy, so every file the database knows is in the backup.
-            var files = Directory.GetFiles(paths.Files, "*", SearchOption.AllDirectories);
+            var files = databaseOnly ? [] : Directory.GetFiles(paths.Files, "*", SearchOption.AllDirectories);
             await using (var zip = new ZipArchive(File.Create(part), ZipArchiveMode.Create))
             {
                 await zip.CreateEntryFromFileAsync(copy, DbEntry, CompressionLevel.Fastest, ct);
