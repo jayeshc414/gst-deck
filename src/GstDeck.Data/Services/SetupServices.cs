@@ -70,7 +70,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf)
         if (_book is { } b) return b;
         await using var db = await dbf.CreateDbContextAsync();
         var json = await db.RuleSets.Where(r => r.IsActive).Select(r => r.Json).FirstOrDefaultAsync() ?? throw new UserException("No rules file is loaded. An admin needs to load one under Rules.");
-        return _book = RuleBook.Parse(json);
+        return _book = RuleBook.Parse(json, stored: true);
     }
 
     public void Forget() => _book = null;
@@ -111,7 +111,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf)
         await using var db = await dbf.CreateDbContextAsync();
         var all = await db.RuleSets.ToListAsync();
         var pick = all.Single(r => r.Id == id);
-        var book = RuleBook.Parse(pick.Json);
+        var book = RuleBook.Parse(pick.Json, stored: true);
         foreach (var r in all) r.IsActive = r.Id == id;
         db.Log(who, "Rules file changed", $"Now using version {pick.Version}");
         await db.SaveChangesAsync();

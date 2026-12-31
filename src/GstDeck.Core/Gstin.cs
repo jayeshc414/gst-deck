@@ -79,7 +79,8 @@ public static class States
         return key switch
         {
             "orissa" => "21", "pondicherry" => "34", "uttaranchal" => "05", "newdelhi" => "07", "chattisgarh" => "22",
-            "dadranagarhaveli" => "26", "tamilnadu" => "33", "odisha" => "21", _ => null,
+            "dadranagarhaveli" => "26", "tamilnadu" => "33", "odisha" => "21",
+            "othercountries" or "othercountry" or "outsideindia" or "foreigncountries" or "foreign" or "overseas" => "96", _ => null,
         };
     }
 }

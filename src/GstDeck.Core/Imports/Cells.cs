@@ -52,7 +52,8 @@ public static class Cells
     };
 
     /// <summary>Reads an amount. Blank gives 0. Returns false when there is text that is not a number.</summary>
-    public static bool TryAmount(object? v, out decimal amount)
+    /// <param name="creditIsPlus">For sales. In purchases a credit reduces the amount.</param>
+    public static bool TryAmount(object? v, out decimal amount, bool creditIsPlus = false)
     {
         amount = 0;
         if (v is double d) { if (double.IsNaN(d) || Math.Abs(d) > 1e15) return false; amount = Money.Round((decimal)d); return true; }
@@ -63,9 +64,9 @@ public static class Cells
         if (s.Length == 0 || s == "-") return true;
         var neg = false;
         if (s.StartsWith('(') && s.EndsWith(')')) { neg = true; s = s[1..^1]; }
-        // Tally exports "1,200.00 Dr" and "50.00 Cr". For purchases a credit reduces the amount.
-        if (s.EndsWith("Dr", StringComparison.OrdinalIgnoreCase)) s = s[..^2];
-        else if (s.EndsWith("Cr", StringComparison.OrdinalIgnoreCase)) { neg = !neg; s = s[..^2]; }
+        // Tally exports "1,200.00 Dr" and "50.00 Cr".
+        if (s.EndsWith("Dr", StringComparison.OrdinalIgnoreCase)) { if (creditIsPlus) neg = !neg; s = s[..^2]; }
+        else if (s.EndsWith("Cr", StringComparison.OrdinalIgnoreCase)) { if (!creditIsPlus) neg = !neg; s = s[..^2]; }
         if (!decimal.TryParse(s, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount)) { amount = 0; return false; }
         amount = Money.Round(neg ? -amount : amount);
         return true;

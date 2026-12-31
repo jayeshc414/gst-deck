@@ -29,6 +29,8 @@ public sealed class TallyImport
     public Dictionary<(string Party, string Bill), DateOnly> Paid { get; } = [];
     /// <summary>What was left out because Tally itself keeps it out of the accounts, such as purchase orders. Blank when there was none.</summary>
     public string NotInAccounts { get; set; } = "";
+    /// <summary>Vouchers of the period that belong to another GSTIN of the same company. They are left out.</summary>
+    public SortedDictionary<string, int> OtherUnits { get; } = new(StringComparer.Ordinal);
     public DateOnly? FirstVoucher { get; set; }
     public DateOnly? LastVoucher { get; set; }
     public IEnumerable<LedgerUsage> Unclassified => Ledgers.Where(l => l.Class.Use == LedgerUse.Unclassified);
@@ -42,15 +44,7 @@ public static class TallyImporter
 {
     private static readonly string[] BaseGroups = ["Purchase Accounts", "Direct Expenses", "Indirect Expenses", "Fixed Assets", "Stock-in-Hand"];
     private static readonly string[] PartyGroups = ["Sundry Creditors", "Sundry Debtors"];
-    private static readonly string[] StandardTypes = ["Purchase", "Journal", "Debit Note", "Credit Note", "Payment", "Receipt", "Contra", "Sales"];
-    /// <summary>Orders, stock movements and provisional entries. Tally does not post them to any ledger, although they may show GST.</summary>
-    private static readonly HashSet<string> OutsideAccounts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Purchase Order", "Sales Order", "Job Work In Order", "Job Work Out Order", "Receipt Note", "Delivery Note", "Rejections In", "Rejections Out",
-        "Material In", "Material Out", "Stock Journal", "Physical Stock", "Attendance", "Memorandum", "Reversing Journal",
-    };
 
-    private sealed record Master(string Parent, string Gstin, string DutyHead);
     private sealed class Totals
     {
         public int Vouchers; public decimal ReadDr, ReadCr, LeftDr, LeftCr, OpenDr, OpenCr;
@@ -58,46 +52,17 @@ public static class TallyImporter
         public int WithPurchase, WithSales, DebitedInPurchase;
     }
 
-    public static TallyImport Read(string path, TaxPeriod period, IReadOnlyDictionary<string, LedgerClass> saved, IEnumerable<decimal> knownRates, IProgress<int>? progress = null, CancellationToken ct = default)
+    /// <param name="own">The client's GSTIN. One Tally company can hold several, and a voucher then names its own.</param>
+    public static TallyImport Read(string path, TaxPeriod period, IReadOnlyDictionary<string, LedgerClass> saved, IEnumerable<decimal> knownRates, IProgress<int>? progress = null, CancellationToken ct = default, string own = "")
     {
         var rates = knownRates.ToArray();
         var res = new TallyImport();
-        var groups = new Dictionary<string, string>(StringComparer.Ordinal);
-        var types = new Dictionary<string, string>(StringComparer.Ordinal);
-        var masters = new Dictionary<string, Master>(StringComparer.Ordinal);
-
-        foreach (var n in TallyXml.Read(path, "GROUP", "LEDGER", "VOUCHERTYPE", "SVCURRENTCOMPANY", "COMPANY"))
-        {
-            ct.ThrowIfCancellationRequested();
-            var name = n.NameAttribute ?? "";
-            switch (n.Name)
-            {
-                case "GROUP": groups[name] = n.Get("PARENT"); break;
-                case "VOUCHERTYPE": types[name] = n.Get("PARENT"); break;
-                case "SVCURRENTCOMPANY": if (res.Company.Length == 0) res.Company = n.Text; break;
-                case "COMPANY": if (res.CompanyGstin.Length == 0) res.CompanyGstin = Gstin.Clean(n.Deep("GSTIN").FirstOrDefault()?.Text); break;
-                case "LEDGER":
-                    var gstin = n.Get("PARTYGSTIN", "GSTIN");
-                    // From TallyPrime 3 the GSTIN sits in a dated list; the last one is the latest.
-                    if (gstin.Length == 0) gstin = n.Deep("GSTIN").LastOrDefault(g => g.Text.Length > 0)?.Text ?? "";
-                    masters[name] = new Master(n.Get("PARENT"), Gstin.Clean(gstin), n.Get("GSTDUTYHEAD"));
-                    break;
-            }
-        }
-        if (masters.Count == 0) throw new ImportException("The file has no ledger masters. Export again from Tally with all masters as well as all vouchers.");
-
-        var chains = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        string[] Chain(string ledger)
-        {
-            if (chains.TryGetValue(ledger, out var c)) return c;
-            var list = new List<string>();
-            for (var p = masters.TryGetValue(ledger, out var m) ? m.Parent : ""; p.Length > 0 && !list.Contains(p); p = groups.GetValueOrDefault(p, "")) list.Add(p);
-            return chains[ledger] = [.. list];
-        }
+        var masters = TallyMasters.Read(path, sales: false, ct);
+        (res.Company, res.CompanyGstin) = (masters.Company, masters.CompanyGstin);
         var classes = new Dictionary<string, LedgerClass?>(StringComparer.Ordinal);
         LedgerClass? Class(string ledger) => classes.TryGetValue(ledger, out var c) ? c
-            : classes[ledger] = LedgerRules.Classify(ledger, Chain(ledger), masters.GetValueOrDefault(ledger)?.DutyHead ?? "", rates, saved.GetValueOrDefault(ledger));
-        bool InGroup(string ledger, params string[] g) => Chain(ledger).Any(g.Contains);
+            : classes[ledger] = LedgerRules.Classify(ledger, masters.Chain(ledger), masters.Ledgers.GetValueOrDefault(ledger)?.DutyHead ?? "", rates, saved.GetValueOrDefault(ledger));
+        bool InGroup(string ledger, params string[] g) => masters.InGroup(ledger, g);
         bool IsTaxLike(string l) => Class(l) is { Use: not LedgerUse.Ignore } || InGroup(l, "Duties & Taxes");
         bool IsBase(string l) => InGroup(l, BaseGroups) && !LedgerRules.IsRoundOff(l) && !IsTaxLike(l);
 
@@ -122,7 +87,7 @@ public static class TallyImporter
             if (res.LastVoucher is null || date > res.LastVoucher) res.LastVoucher = date;
 
             var raw = v.Get("VOUCHERTYPENAME"); if (raw.Length == 0) raw = v.VoucherTypeAttribute ?? "";
-            if (OutsideAccounts.Contains(MadeFrom(raw, types)))
+            if (masters.NotPosted(raw))
             {
                 if (!period.Contains(date)) { outside++; continue; }
                 var gst = Entries(v, [], date).Where(e => Class(e.Ledger) is not null).Sum(e => Math.Abs(e.Amount)); var sum = notPosted.GetValueOrDefault(raw);
@@ -131,6 +96,17 @@ public static class TallyImporter
             }
             var entries = Entries(v, bills, date);
             if (!period.Contains(date)) { outside++; continue; }
+
+            if (own.Length > 0 && Gstin.Clean(v.Get("CMPGSTIN")) is { Length: 15 } unit && unit != own)
+            {
+                res.OtherUnits[unit] = res.OtherUnits.GetValueOrDefault(unit) + 1;
+                foreach (var g in entries.Where(e => Class(e.Ledger) is not null).GroupBy(e => e.Ledger))
+                {
+                    var t = Tot(g.Key); t.Vouchers++; t.Why.Add($"Entered under another GSTIN of the company, {unit}");
+                    foreach (var e in g) if (e.Amount < 0) { t.ReadDr -= e.Amount; t.LeftDr -= e.Amount; } else { t.ReadCr += e.Amount; t.LeftCr += e.Amount; }
+                }
+                continue;
+            }
 
             var names = entries.Select(e => e.Ledger).ToHashSet();
             var hasSales = names.Any(n => InGroup(n, "Sales Accounts"));
@@ -163,13 +139,13 @@ public static class TallyImporter
             if (input.Count == 0) continue;
 
             var no = v.Get("VOUCHERNUMBER");
-            var narration = v.Get("NARRATION"); var type = BaseType(raw, types);
+            var narration = v.Get("NARRATION"); var type = masters.BaseType(raw);
             var party = v.Get("PARTYLEDGERNAME", "PARTYNAME");
             if (party.Length == 0) party = entries.Select(e => e.Ledger).FirstOrDefault(n => InGroup(n, PartyGroups))
                 ?? entries.Select(e => e.Ledger).FirstOrDefault(n => !IsTaxLike(n) && !IsBase(n) && !LedgerRules.IsRoundOff(n))
                 ?? entries.Select(e => e.Ledger).FirstOrDefault(n => Class(n) is not { IsInput: true }) ?? "";
             var gstin = Gstin.Clean(v.Get("PARTYGSTIN"));
-            if (gstin.Length == 0) gstin = masters.GetValueOrDefault(party)?.Gstin ?? "";
+            if (gstin.Length == 0) gstin = masters.Ledgers.GetValueOrDefault(party)?.Gstin ?? "";
             void Note(string code, string title, string detail, decimal amount) => res.Notes.Add(new(code, title, detail, no, date, party, amount));
 
             var diff = entries.Sum(e => e.Amount);
@@ -226,7 +202,7 @@ public static class TallyImporter
             }
             res.Ledgers.Add(new LedgerUsage
             {
-                Name = name, Group = string.Join(" > ", Chain(name)), Class = c, Vouchers = t.Vouchers, Debit = t.ReadDr, Credit = t.ReadCr,
+                Name = name, Group = string.Join(" > ", masters.Chain(name)), Class = c, Vouchers = t.Vouchers, Debit = t.ReadDr, Credit = t.ReadCr,
                 Hint = t.WithPurchase > 0 && t.WithSales > 0 ? $"Used in {t.WithPurchase} purchase or expense vouchers and {t.WithSales} sales vouchers, so it may hold both."
                     : t.WithPurchase > 0 ? $"Used in {t.WithPurchase} purchase or expense vouchers, so it may be input tax."
                     : t.WithSales > 0 ? $"Used in {t.WithSales} sales vouchers, so it may be output tax." : "Used only in journals or payments.",
@@ -284,21 +260,6 @@ public static class TallyImporter
         // Item invoices keep the purchase ledger only in the stock lines. If the ledger lines already balance, the stock lines repeat them.
         if (alloc.Count > 0 && (Math.Abs(top.Sum(e => e.Amount)) > 1 || !alloc.Any(a => top.Any(t => t.Ledger == a.Ledger)))) top.AddRange(alloc);
         return top;
-    }
-
-    /// <summary>The Tally type that a firm's own voucher type was made from. "PO Mumbai" gives "Purchase Order".</summary>
-    private static string MadeFrom(string type, Dictionary<string, string> types)
-    {
-        var seen = new HashSet<string> { type };
-        while (types.TryGetValue(type, out var from) && from.Length > 0 && seen.Add(from)) type = from;
-        return type;
-    }
-
-    private static string BaseType(string raw, Dictionary<string, string> types)
-    {
-        var seen = new HashSet<string>();
-        for (var p = raw; p.Length > 0 && seen.Add(p); p = types.GetValueOrDefault(p, "")) if (StandardTypes.Contains(p)) return p;
-        return StandardTypes.OrderByDescending(s => s.Length).FirstOrDefault(s => raw.Contains(s, StringComparison.OrdinalIgnoreCase)) ?? raw;
     }
 
     /// <summary>One line per GST rate. A 2.5% CGST ledger gives only 5% rows.</summary>

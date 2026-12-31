@@ -30,7 +30,7 @@ public static partial class LedgerRules
     [GeneratedRegex(@"\binput|\bitc\b|input tax|purchase", I)] private static partial Regex InputRx();
     [GeneratedRegex(@"\brcm\b|reverse.?charge", I)] private static partial Regex RcmRx();
     [GeneratedRegex(@"\bimport", I)] private static partial Regex ImportRx();
-    [GeneratedRegex(@"round(ed|ing)?[ -]?(off)?", I)] private static partial Regex RoundRx();
+    [GeneratedRegex(@"\bround(ed|ing)?[ -]?(off)?\b", I)] private static partial Regex RoundRx();
     [GeneratedRegex(@"\bgst\b|\bcess\b", I)] private static partial Regex GstRx();
     [GeneratedRegex(@"\btds\b|\btcs\b|\bvat\b|\bcst\b|excise|service tax|professional tax|\bp\.? ?tax\b|\bpf\b|\besi\b|provident|income tax|customs duty|advance tax|deducted|collected at source", I)] private static partial Regex OtherTaxRx();
     [GeneratedRegex(@"(\d+(?:\.\d+)?)\s*%|@\s*(\d+(?:\.\d+)?)")] private static partial Regex PercentRx();

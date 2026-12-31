@@ -122,10 +122,11 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
         var w = await WorkspaceOf(f);
         var saved = await LedgersAsync(w.ClientId);
         var book = await rules.GetAsync();
-        var res = await Task.Run(() => Friendly(() => TallyImporter.Read(Full(f.Path), w.Period, saved, book.AllRates, progress, ct)), ct);
+        var res = await Task.Run(() => Friendly(() => TallyImporter.Read(Full(f.Path), w.Period, saved, book.AllRates, progress, ct, w.Client.Gstin)), ct);
         var warn = new List<string>();
         if (res.CompanyGstin.Length == 15 && res.CompanyGstin != w.Client.Gstin) warn.Add($"The file is of company \"{res.Company}\" with GSTIN {res.CompanyGstin}, but the client's GSTIN is {w.Client.Gstin}. Check that it is the right file.");
         if (res.FirstVoucher > w.Period.End || res.LastVoucher < w.Period.Start) warn.Add($"The file has vouchers from {res.FirstVoucher:dd MMM yyyy} to {res.LastVoucher:dd MMM yyyy}, which does not cover {w.Period.Label}.");
+        foreach (var (unit, n) in res.OtherUnits) warn.Add($"{n:N0} voucher{(n == 1 ? " was" : "s were")} entered under another GSTIN of the company, {unit}, and {(n == 1 ? "is" : "are")} left out here.");
         if (res.Unclassified.Any()) warn.Add($"{res.Unclassified.Count()} ledgers are not classified. Their tax is not in the register until someone says what they are.");
         var detail = new TallyDetail { Company = res.Company, CompanyGstin = res.CompanyGstin, First = res.FirstVoucher, Last = res.LastVoucher, Ledgers = res.Ledgers, Notes = res.Notes, Adjustments = res.Adjustments };
         return await SaveAsync(f, add, who, res.Lines, null, res.Totals, JsonSerializer.Serialize(detail), warn, async (db, ws) =>

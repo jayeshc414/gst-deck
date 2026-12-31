@@ -1,7 +1,7 @@
 {
- "version": "2026.12.31-2",
+ "version": "2026.12.31-3",
  "publishedOn": "2026-12-31",
- "description": "GST rules and due dates used by GST Deck. For due dates, from and to refer to the tax period; for invoice rules, to the invoice date.",
+ "description": "GST rules and due dates used by GST Deck. For due dates and GSTR-1 rules, from and to refer to the tax period; for invoice rules, to the invoice date.",
  "notes": [
   "Only the due-date extensions listed here are known to the app. Check for new ones each month.",
   "From 1 January 2027, a client who must make e-invoices also needs one for reverse charge purchases from unregistered suppliers and for import of services (notification 04/2026-Central Tax). The app does not check this.",
@@ -773,6 +773,174 @@
    "confirmed": false,
    "checkedOn": null,
    "note": "Clause (fa) and its start date could not be confirmed on an official site. The 57th Council (October 2026) recommended relaxing catering, health and life insurance, free samples and others; that is not yet law."
+  },
+  {
+   "key": "gstr1.consumerInvoice",
+   "from": "2017-07-01",
+   "to": "2024-07-31",
+   "value": {
+    "moreThan": 250000
+   },
+   "source": "Returns Offline Tool manual, sections 2.3 and 2.9: more than Rs 2,50,000 up to the July 2024 return",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/invoiceuploadofflineutility.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "gstr1.consumerInvoice",
+   "from": "2024-08-01",
+   "to": null,
+   "value": {
+    "moreThan": 100000
+   },
+   "source": "Returns Offline Tool manual, sections 2.3 and 2.9: more than Rs 1,00,000 from the August 2024 return",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/invoiceuploadofflineutility.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "A sale to a consumer in another state is listed invoice by invoice (Table 5) when the invoice is above this amount. All other consumer sales go in Table 7 as totals."
+  },
+  {
+   "key": "gstr1.hsnDigits",
+   "from": "2021-04-01",
+   "to": null,
+   "value": {
+    "turnoverAbove": 50000000,
+    "digitsAbove": 6,
+    "digitsUpTo": 4
+   },
+   "source": "GSTR-1 FAQ on the GST portal, Table 12, question 3; HSN advisory of 24-08-2021; notification 78/2020-Central Tax",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "The turnover is that of the financial year before. Give a full 8-digit code as it is: the first 6 digits alone may not be a valid code."
+  },
+  {
+   "key": "gstr1.hsnTwoParts",
+   "from": "2025-05-01",
+   "to": null,
+   "value": {
+    "separate": true
+   },
+   "source": "GSTR-1 FAQ on the GST portal, question 32: separate HSN lists for registered buyers and consumers from May 2025",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "gstr1.documents",
+   "from": "2025-05-01",
+   "to": null,
+   "value": {
+    "required": true
+   },
+   "source": "GSTR-1 FAQ on the GST portal, Table 13, question 11: without Table 13 the portal does not make the summary",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "The FAQ gives no start date. May 2025 is the month in which Tables 12 and 13 changed on the portal."
+  },
+  {
+   "key": "gstr1.blocked",
+   "from": "2022-10-01",
+   "to": null,
+   "value": {
+    "previousGstr1": true,
+    "previousGstr3b": true
+   },
+   "source": "GSTR-1 FAQ on the GST portal, question 47: section 37(4) and rule 59(6)(b)",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "GSTR-1 cannot be filed while the GSTR-1 or the GSTR-3B of the period before is not filed."
+  },
+  {
+   "key": "gstr1.lastDate",
+   "from": "2021-04-01",
+   "to": null,
+   "value": {
+    "month": 11,
+    "day": 30
+   },
+   "source": "GSTR-1 FAQ on the GST portal, question 11: corrections and left-out invoices of a financial year up to 30 November after it",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "gstr1.upload",
+   "from": "2017-07-01",
+   "to": null,
+   "value": {
+    "maxMegabytes": 5
+   },
+   "source": "GSTR-1 FAQ on the GST portal: a JSON file of at most 5 MB, several files allowed for one period",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/GSTR_1.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "gstr1.units",
+   "from": "2017-07-01",
+   "to": null,
+   "value": {
+    "codes": {
+     "BAG": "BAGS",
+     "BAL": "BALE",
+     "BDL": "BUNDLES",
+     "BKL": "BUCKLES",
+     "BOU": "BILLION OF UNITS",
+     "BOX": "BOX",
+     "BTL": "BOTTLES",
+     "BUN": "BUNCHES",
+     "CAN": "CANS",
+     "CBM": "CUBIC METERS",
+     "CCM": "CUBIC CENTIMETERS",
+     "CMS": "CENTIMETERS",
+     "CTN": "CARTONS",
+     "DOZ": "DOZENS",
+     "DRM": "DRUMS",
+     "GGK": "GREAT GROSS",
+     "GMS": "GRAMMES",
+     "GRS": "GROSS",
+     "GYD": "GROSS YARDS",
+     "KGS": "KILOGRAMS",
+     "KLR": "KILOLITRE",
+     "KME": "KILOMETRE",
+     "LTR": "LITRES",
+     "MLT": "MILILITRE",
+     "MTR": "METERS",
+     "MTS": "METRIC TON",
+     "NOS": "NUMBERS",
+     "PAC": "PACKS",
+     "PCS": "PIECES",
+     "PRS": "PAIRS",
+     "QTL": "QUINTAL",
+     "ROL": "ROLLS",
+     "SET": "SETS",
+     "SQF": "SQUARE FEET",
+     "SQM": "SQUARE METERS",
+     "SQY": "SQUARE YARDS",
+     "TBS": "TABLETS",
+     "TGM": "TEN GROSS",
+     "THD": "THOUSANDS",
+     "TON": "TONNES",
+     "TUB": "TUBES",
+     "UGS": "US GALLONS",
+     "UNT": "UNITS",
+     "YDS": "YARDS",
+     "OTH": "OTHERS",
+     "NA": "NOT APPLICABLE"
+    }
+   },
+   "source": "Unit codes of the Returns Offline Tool",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/invoiceuploadofflineutility.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "The manual shows the form of the codes and some of them, but not the whole list. Compare it with the drop-down list in Table 12 on the portal. NA is for services."
   }
  ]
 }

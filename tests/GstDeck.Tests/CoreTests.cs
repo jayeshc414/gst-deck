@@ -76,6 +76,27 @@ public class RuleTests
         Assert.Equal(180, Rules.UnpaidRule(D(2015, 1, 1)).Days); // a mistyped old date does not stop the import
     }
 
+    [Fact]
+    public void Sales_rules_by_month()
+    {
+        Assert.Equal((250000m, 100000m), (Rules.ConsumerInvoiceLimit(D(2024, 7, 1)), Rules.ConsumerInvoiceLimit(D(2024, 8, 1))));
+        Assert.Equal((4, 6), (Rules.HsnDigits(D(2026, 10, 1), false), Rules.HsnDigits(D(2026, 10, 1), true))); Assert.Equal(50000000m, Rules.HsnTurnover(D(2026, 10, 1)));
+        Assert.Equal((false, true), (Rules.HsnTwoParts(D(2025, 4, 1)), Rules.HsnTwoParts(D(2025, 5, 1)))); Assert.Equal((false, true), (Rules.DocumentsRequired(D(2025, 4, 1)), Rules.DocumentsRequired(D(2025, 5, 1))));
+        Assert.Equal((D(2026, 11, 30), D(2027, 11, 30)), (Rules.SaleLastDate(D(2026, 3, 31)), Rules.SaleLastDate(D(2026, 4, 1))));
+        Assert.Equal((true, true), (Rules.Gstr1Blocked(D(2026, 10, 1)).Gstr1, Rules.Gstr1Blocked(D(2026, 10, 1)).Gstr3b)); Assert.Null(Rules.Gstr1Blocked(D(2020, 10, 1)).Rule);
+        Assert.Equal(5, Rules.UploadMegabytes(D(2026, 10, 1))); Assert.Equal("KILOGRAMS", Rules.Units(D(2026, 10, 1))["KGS"]);
+        Assert.Equal(D(2025, 9, 21), Rules.RateEnded(12, D(2026, 10, 1))); Assert.Null(Rules.RateEnded(12, D(2025, 9, 1)));
+    }
+
+    [Fact]
+    public void A_rules_file_stored_before_the_sales_rules_can_still_be_read()
+    {
+        var old = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "rules", "gst-rules.json")))!;
+        var rules = old["rules"]!.AsArray(); foreach (var r in rules.Where(r => r!["key"]!.GetValue<string>().StartsWith("gstr1.", StringComparison.Ordinal)).ToList()) rules.Remove(r);
+        Assert.Contains("gstr1.", Assert.Throws<RuleFileException>(() => RuleBook.Parse(old.ToJsonString())).Message);
+        Assert.Equal(D(2026, 11, 11), RuleBook.Parse(old.ToJsonString(), stored: true).DueDate(ReturnType.Gstr1, FilerType.Monthly, D(2026, 10, 1), "29").Date);
+    }
+
     [Fact] public void Every_rule_names_its_source() => Assert.All(Rules.Rules, r => { Assert.False(string.IsNullOrWhiteSpace(r.Source)); if (r.Confirmed) Assert.NotNull(r.CheckedOn); });
 
     [Theory]

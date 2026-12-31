@@ -10,14 +10,7 @@ public enum PurchaseField
     VoucherNo, VoucherType, VoucherDate, PaymentDate, ReverseCharge, Ledger, Narration,
 }
 
-/// <summary>Saved per client. Columns are remembered by heading, so their order can change.</summary>
-public sealed class ColumnMapping
-{
-    public string Sheet { get; set; } = "";
-    /// <summary>Counted from 1.</summary>
-    public int HeaderRow { get; set; } = 1;
-    public Dictionary<string, PurchaseField> Columns { get; set; } = [];
-}
+public sealed class ColumnMapping : ColumnMapping<PurchaseField>;
 
 public sealed class PurchaseImport
 {
@@ -52,54 +45,9 @@ public static class PurchaseSheet
         (PurchaseField.Narration, ["narration", "remarks", "description"]),
     ];
 
-    /// <summary>Headings of a row, made unique: "CGST", "CGST (2)".</summary>
-    public static List<string> Headers(Sheet sheet, int headerRow)
-    {
-        if (headerRow < 1 || headerRow > sheet.Rows.Count) return [];
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        return sheet.Rows[headerRow - 1].Select((c, i) =>
-        {
-            var t = Cells.Text(c).Replace("\r", "").Replace('\n', ' ');
-            if (t.Length == 0) t = $"Column {i + 1}";
-            var n = seen[t] = seen.GetValueOrDefault(t) + 1;
-            return n == 1 ? t : $"{t} ({n})";
-        }).ToList();
-    }
-
     /// <summary>A first guess for a person to check. A saved mapping wins where headings still match.</summary>
-    public static ColumnMapping Suggest(List<Sheet> sheets, ColumnMapping? saved)
-    {
-        if (saved is not null && sheets.FirstOrDefault(s => s.Name == saved.Sheet) is { } same)
-        {
-            var heads = Headers(same, saved.HeaderRow);
-            if (saved.Columns.Where(c => c.Value > PurchaseField.NotUsed).All(c => heads.Contains(c.Key)))
-                return Fill(new ColumnMapping { Sheet = same.Name, HeaderRow = saved.HeaderRow }, heads, saved.Columns);
-        }
-        var best = (Score: -1, Map: new ColumnMapping { Sheet = sheets.FirstOrDefault()?.Name ?? "" });
-        foreach (var s in sheets)
-            for (var row = 1; row <= Math.Min(25, s.Rows.Count); row++)
-            {
-                var heads = Headers(s, row);
-                var map = Fill(new ColumnMapping { Sheet = s.Name, HeaderRow = row }, heads, null);
-                var score = map.Columns.Values.Where(f => f > PurchaseField.NotUsed).Distinct().Count();
-                if (score > best.Score) best = (score, map);
-            }
-        return best.Map;
-    }
-
-    public static ColumnMapping Fill(ColumnMapping map, List<string> heads, Dictionary<string, PurchaseField>? saved)
-    {
-        var used = new HashSet<PurchaseField>();
-        foreach (var h in heads)
-        {
-            if (saved is not null && saved.TryGetValue(h, out var s)) { map.Columns[h] = s; used.Add(s); continue; }
-            var f = Guess(h);
-            // Only amounts may come from more than one column.
-            if (f != PurchaseField.Undecided && !AmountFields.Contains(f) && !used.Add(f)) f = PurchaseField.Undecided;
-            map.Columns[h] = f;
-        }
-        return map;
-    }
+    public static ColumnMapping Suggest(List<Sheet> sheets, ColumnMapping? saved) => Headings.Suggest(sheets, saved, Guess, AmountFields.Contains);
+    public static ColumnMapping Fill(ColumnMapping map, List<string> heads, Dictionary<string, PurchaseField>? saved) => Headings.Fill(map, heads, saved, Guess, AmountFields.Contains);
 
     private static PurchaseField Guess(string header)
     {
@@ -115,11 +63,6 @@ public static class PurchaseSheet
     }
 
     private static bool LooksOutput(string h) => h.Contains("output", StringComparison.OrdinalIgnoreCase) || h.Contains("payable", StringComparison.OrdinalIgnoreCase);
-    private static bool LooksTax(string h)
-    {
-        var k = Cells.HeaderKey(h);
-        return !k.Contains("rate") && !k.Contains("gstin") && !k.Contains("gstno") && (k.Contains("gst") || k.Contains("cess") || k.EndsWith("tax") || k.Contains("taxamount"));
-    }
 
     /// <summary>Problems that stop the import, in plain words.</summary>
     public static List<string> Problems(ColumnMapping map)
@@ -146,7 +89,7 @@ public static class PurchaseSheet
     public static PurchaseImport Read(List<Sheet> sheets, ColumnMapping map, IEnumerable<decimal> knownRates)
     {
         var sheet = sheets.FirstOrDefault(s => s.Name == map.Sheet) ?? throw new ImportException($"The file has no sheet called \"{map.Sheet}\".");
-        var heads = Headers(sheet, map.HeaderRow);
+        var heads = Headings.Of(sheet, map.HeaderRow);
         var problems = Problems(map);
         foreach (var c in map.Columns.Where(c => c.Value > PurchaseField.NotUsed && !heads.Contains(c.Key))) problems.Add($"The file has no column called \"{c.Key}\".");
         if (problems.Count > 0) throw new ImportException(string.Join("\n", problems));
@@ -181,7 +124,7 @@ public static class PurchaseSheet
                     amounts[field[k]] += a; read[field[k]] += a;
                     if (field[k] == PurchaseField.Taxable && Cells.Text(row[k]).Length > 0) hasTaxable = true;
                 }
-                else if (field[k] <= PurchaseField.NotUsed && LooksTax(heads[k]) && Cells.TryAmount(row[k], out var a)) otherTax[k] += Math.Abs(a);
+                else if (field[k] <= PurchaseField.NotUsed && Headings.LooksTax(heads[k]) && Cells.TryAmount(row[k], out var a)) otherTax[k] += Math.Abs(a);
             }
             var id = T(PurchaseField.InvoiceNo) + T(PurchaseField.SupplierGstin) + T(PurchaseField.VoucherNo);
             var firstText = row.Select(Cells.Text).FirstOrDefault(t => t.Length > 0 && !decimal.TryParse(t, out _)) ?? "";
@@ -210,7 +153,7 @@ public static class PurchaseSheet
                 : line.VoucherType.Contains("import", StringComparison.OrdinalIgnoreCase) ? Nature.Import
                 : line.Tax < 0 && line.Taxable is null or 0 && line.InvoiceNo.Length == 0 ? Nature.Reversal : Nature.Normal;
             var rk = Array.IndexOf(field, PurchaseField.Rate);
-            line.Rate = rk >= 0 && rk < row.Length && ReadRate(row[rk]) is { } given ? given : Rates.FromAmounts(line.Taxable, line.Cgst + line.Sgst + line.Igst, rates);
+            line.Rate = rk >= 0 && rk < row.Length && Rates.Read(row[rk]) is { } given ? given : Rates.FromAmounts(line.Taxable, line.Cgst + line.Sgst + line.Igst, rates);
             res.Lines.Add(line);
         }
         if (badCells.Count > 0)
@@ -243,8 +186,12 @@ public static class PurchaseSheet
         (l.Taxable, l.Cgst, l.Sgst, l.Igst, l.Cess) = (-l.Taxable, -l.Cgst, -l.Sgst, -l.Igst, -l.Cess);
         return true;
     }
+}
 
-    private static decimal? ReadRate(object? cell)
+public static class Rates
+{
+    /// <summary>"18", "18%" and a cell shown as 18% all give 18. Null when blank or not a number.</summary>
+    public static decimal? Read(object? cell)
     {
         var t = Cells.Text(cell);
         if (t.Length == 0) return null;
@@ -252,10 +199,7 @@ public static class PurchaseSheet
         if (!decimal.TryParse(t.TrimEnd('%').Trim(), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var r)) return null;
         return !pct && r is > 0 and < 0.5m && cell is double && r != 0.25m && r != 0.1m ? Money.Round(r * 100) : r; // 0.18 in a percent cell
     }
-}
 
-public static class Rates
-{
     /// <summary>The nearest real GST rate, or null when the tax does not work out to one.</summary>
     public static decimal? Snap(decimal rate, IReadOnlyCollection<decimal> known)
     {

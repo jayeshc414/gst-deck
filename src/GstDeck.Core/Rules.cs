@@ -51,10 +51,19 @@ public sealed class RuleBook
         ["invoice.number"] = v => _ = v.GetProperty("maxLength").GetInt32(),
         ["gst.rates"] = v => { _ = Decimals(v, "usual"); _ = Decimals(v, "check"); },
         ["itc.blocked"] = v => _ = Categories(v),
+        ["gstr1.consumerInvoice"] = v => _ = v.GetProperty("moreThan").GetDecimal(),
+        ["gstr1.hsnDigits"] = v => { _ = v.GetProperty("turnoverAbove").GetDecimal(); _ = v.GetProperty("digitsAbove").GetInt32(); _ = v.GetProperty("digitsUpTo").GetInt32(); },
+        ["gstr1.hsnTwoParts"] = v => _ = v.GetProperty("separate").GetBoolean(),
+        ["gstr1.documents"] = v => _ = v.GetProperty("required").GetBoolean(),
+        ["gstr1.blocked"] = v => { _ = v.GetProperty("previousGstr1").GetBoolean(); _ = v.GetProperty("previousGstr3b").GetBoolean(); },
+        ["gstr1.lastDate"] = v => _ = new DateOnly(2001, v.GetProperty("month").GetInt32(), v.GetProperty("day").GetInt32()),
+        ["gstr1.upload"] = v => { if (v.GetProperty("maxMegabytes").GetInt32() < 1) throw new FormatException("maxMegabytes must be 1 or more"); },
+        ["gstr1.units"] = v => { if (Pairs(v, "codes").Count == 0) throw new FormatException("codes are missing"); },
     };
     /// <summary>Rules the app cannot work without for current periods.</summary>
     private static readonly string[] Required = ["due.gstr1.monthly", "due.gstr1.quarterly", "due.gstr2b", "due.gstr3b.monthly", "due.gstr3b.quarterly",
-        "due.pmt06", "due.iff", "itc.timeLimit", "itc.unpaidDays", "itc.blocked", "gst.rates", "invoice.number", "ims.active", "ims.creditNotePending", "ims.reverseChargeInIms"];
+        "due.pmt06", "due.iff", "itc.timeLimit", "itc.unpaidDays", "itc.blocked", "gst.rates", "invoice.number", "ims.active", "ims.creditNotePending", "ims.reverseChargeInIms",
+        "gstr1.consumerInvoice", "gstr1.hsnDigits", "gstr1.hsnTwoParts", "gstr1.documents", "gstr1.blocked", "gstr1.lastDate", "gstr1.upload", "gstr1.units"];
 
     public string Version { get; }
     public DateOnly PublishedOn { get; }
@@ -74,7 +83,8 @@ public sealed class RuleBook
     private RuleBook(RuleFile f) => (Version, PublishedOn, Description, Notes, Rules) = (f.Version, f.PublishedOn, f.Description, f.Notes, f.Rules);
 
     /// <summary>Reads and checks a rules file. Throws <see cref="RuleFileException"/> with every problem found.</summary>
-    public static RuleBook Parse(string json)
+    /// <param name="stored">A file accepted by an earlier version of the app. It may lack rules that came later; they are asked for when they are needed.</param>
+    public static RuleBook Parse(string json, bool stored = false)
     {
         RuleFile? f;
         try { f = JsonSerializer.Deserialize<RuleFile>(json, Json); }
@@ -100,7 +110,7 @@ public sealed class RuleBook
                 if (list[i - 1].To is null || list[i - 1].To >= list[i].From)
                     bad.Add($"{g.Key}: the rule from {list[i].From:yyyy-MM-dd} overlaps the one before it.");
         }
-        foreach (var k in Required)
+        foreach (var k in stored ? [] : Required)
             if (!f.Rules.Any(r => r.Key == k && r.To is null)) bad.Add($"{k}: no rule is in force today (one with no end date).");
         if (bad.Count > 0) throw new RuleFileException(string.Join("\n", bad));
         return new RuleBook(f);
@@ -157,6 +167,8 @@ public sealed class RuleBook
     public IReadOnlyList<BlockedCategory> Blocked(DateOnly docDate) => Categories(Need("itc.blocked", docDate).Value);
     public (decimal[] Usual, decimal[] Check) Rates(DateOnly docDate) { var v = Need("gst.rates", docDate).Value; return (Decimals(v, "usual"), Decimals(v, "check")); }
     public IEnumerable<decimal> AllRates => Rules.Where(r => r.Key == "gst.rates").SelectMany(r => Decimals(r.Value, "usual").Concat(Decimals(r.Value, "check"))).Distinct().Order();
+    /// <summary>Last day on which a rate was a usual one, before this date.</summary>
+    public DateOnly? RateEnded(decimal rate, DateOnly before) => Rules.Where(r => r.Key == "gst.rates" && r.To < before && Decimals(r.Value, "usual").Contains(rate)).Max(r => r.To);
     public int InvoiceNumberLength(DateOnly docDate) => Need("invoice.number", docDate).Value.GetProperty("maxLength").GetInt32();
 
     // ---- IMS rules (by tax period) ---------------------------------------
@@ -166,7 +178,24 @@ public sealed class RuleBook
     public (bool InIms, bool RejectAllowed) ImportGoods(DateOnly period) => Find("ims.importGoods", period) is { } r
         ? (r.Value.GetProperty("included").GetBoolean(), r.Value.GetProperty("rejectAllowed").GetBoolean()) : (false, false);
 
+    // ---- GSTR-1 rules (by the last month of the return) -------------------
+    /// <summary>A sale to a consumer in another state is listed invoice by invoice when it is above this amount.</summary>
+    public decimal ConsumerInvoiceLimit(DateOnly month) => Need("gstr1.consumerInvoice", month).Value.GetProperty("moreThan").GetDecimal();
+    public decimal HsnTurnover(DateOnly month) => Need("gstr1.hsnDigits", month).Value.GetProperty("turnoverAbove").GetDecimal();
+    public int HsnDigits(DateOnly month, bool largeTurnover) => Need("gstr1.hsnDigits", month).Value.GetProperty(largeTurnover ? "digitsAbove" : "digitsUpTo").GetInt32();
+    public bool HsnTwoParts(DateOnly month) => Find("gstr1.hsnTwoParts", month)?.Value.GetProperty("separate").GetBoolean() ?? false;
+    public bool DocumentsRequired(DateOnly month) => Find("gstr1.documents", month)?.Value.GetProperty("required").GetBoolean() ?? false;
+    /// <summary>Which returns of the period before must be filed first.</summary>
+    public (bool Gstr1, bool Gstr3b, DatedRule? Rule) Gstr1Blocked(DateOnly month) => Find("gstr1.blocked", month) is { } r
+        ? (r.Value.GetProperty("previousGstr1").GetBoolean(), r.Value.GetProperty("previousGstr3b").GetBoolean(), r) : (false, false, null);
+    /// <summary>Last day to report or correct a sale of this date.</summary>
+    public DateOnly SaleLastDate(DateOnly docDate) { var v = Need("gstr1.lastDate", docDate).Value; return new(Fy.StartYear(docDate) + 1, v.GetProperty("month").GetInt32(), v.GetProperty("day").GetInt32()); }
+    public int UploadMegabytes(DateOnly month) => Need("gstr1.upload", month).Value.GetProperty("maxMegabytes").GetInt32();
+    /// <summary>Unit codes the portal knows: "KGS" and "KILOGRAMS".</summary>
+    public IReadOnlyDictionary<string, string> Units(DateOnly month) => Pairs(Need("gstr1.units", month).Value, "codes");
+
     // ---- value readers ---------------------------------------------------
+    private static Dictionary<string, string> Pairs(JsonElement v, string name) => v.GetProperty(name).EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? throw new FormatException(name), StringComparer.OrdinalIgnoreCase);
     private static void Day(JsonElement v) { var d = v.GetProperty("day").GetInt32(); if (d is < 1 or > 28) throw new FormatException("day must be 1 to 28"); }
     private static string[] Strings(JsonElement v, string name) => v.GetProperty(name).EnumerateArray().Select(x => x.GetString() ?? throw new FormatException(name)).ToArray();
     private static decimal[] Decimals(JsonElement v, string name) => v.GetProperty(name).EnumerateArray().Select(x => x.GetDecimal()).ToArray();

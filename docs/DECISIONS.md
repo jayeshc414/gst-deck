@@ -25,6 +25,16 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **A purchase without tax raises no questions**, because no credit depends on it.
 - **Nothing is corrected quietly.** A missing GSTIN stays missing. A supplier's credit note typed with plus amounts gives a warning.
 - A GSTR-2B or IMS file of another client or month is refused.
+- **One Tally company can hold several GSTINs.** Entries made under another one are left out, and the import says how many there were.
+
+## Sales imports
+
+- **The accounts of an entry decide if it is a sale, not its type.** Sales of old machines and service income often sit in journals or receipts.
+- **Each invoice is split by GST rate and HSN code.** If the books do not say which item had which rate, the app takes the only split that fits the tax. If more than one fits, a person must say.
+- **Credit notes are held as minus amounts**, however the file writes them.
+- **A column or word that is not understood stops the import.** An unclear unit, HSN code or reason for "no tax" is asked once per client and then remembered.
+- **Income without GST is asked about**, such as interest or rent, because it can be an exempt sale.
+- A file can hold a whole quarter or year. Only the chosen month is taken, and the control totals show the rest as left out.
 
 ## Matching
 
@@ -63,6 +73,7 @@ These are marked in the app and in the rules file. A GST professional should che
 3. Section 17(5)(fa), on corporate social responsibility, and its start date.
 4. The present wording of section 16(2)(aa).
 5. The ITC time limit for years before 2021-22.
+6. The portal's list of unit codes for the HSN summary. No official copy could be opened.
 
 Some changes recommended by the 57th GST Council meeting (8 October 2026) are law now. Notifications [04/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._04_2026.pdf) and [05/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._05_2026.pdf)-Central Tax were read, and they change no rule in the file. Rates of single items that changed from 1 November 2026 were not checked. The changes to GSTR-1, GSTR-3B and blocked credit are not law yet, so they are not in the rules.
 

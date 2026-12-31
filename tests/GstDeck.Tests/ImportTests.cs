@@ -52,6 +52,23 @@ public class TallyTests
     }
 
     [Fact]
+    public void Purchases_of_another_GSTIN_of_the_company_are_left_out_in_the_open()
+    {
+        var (mine, other) = (SampleSet.Client, SampleSet.MadeUp("27", 77)); (string, decimal, string)[] lines = [("S", -118, ""), ("Goods", 100, ""), ("Input CGST 9%", 9, ""), ("Input SGST 9%", 9, "")];
+        var w = new StringWriter(); var t = new TallyWriter(w);
+        t.Start("X"); t.StandardGroups(); t.Ledger("S", "Sundry Creditors"); t.Ledger("Goods", "Purchase Accounts"); t.Ledger("Input CGST 9%", "Duties & Taxes"); t.Ledger("Input SGST 9%", "Duties & Taxes");
+        t.Voucher("Purchase", "1", Day, "S", lines, extra: $"<CMPGSTIN>{mine}</CMPGSTIN>"); t.Voucher("Purchase", "2", Day, "S", lines, extra: $"<CMPGSTIN>{other}</CMPGSTIN>"); t.Voucher("Purchase", "3", Day, "S", lines); t.End();
+        var path = Temp(w.ToString());
+        try
+        {
+            var r = TallyImporter.Read(path, Oct, new Dictionary<string, LedgerClass>(), Rules.AllRates, own: mine);
+            Assert.Equal(["1", "3"], r.Lines.Select(l => l.VoucherNo)); Assert.True(r.Totals.Balanced); Assert.Equal((other, 1), (r.OtherUnits.Single().Key, r.OtherUnits.Single().Value));
+            var c = r.Totals.Rows.First(x => x.Name.StartsWith("Input CGST 9% (debit)")); Assert.Equal((27m, 18m, 9m), (c.Read, c.InRegister, c.LeftOut)); Assert.Contains(other, c.Why);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void One_ledger_for_input_and_output()
     {
         Dictionary<string, LedgerClass> both = new() { ["CGST"] = new(LedgerUse.Both, TaxHead.Cgst, null, ""), ["SGST"] = new(LedgerUse.Both, TaxHead.Sgst, null, "") };
