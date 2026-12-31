@@ -57,7 +57,7 @@ public sealed class RuleBook
         ["gstr1.documents"] = v => _ = v.GetProperty("required").GetBoolean(),
         ["gstr1.blocked"] = v => { _ = v.GetProperty("previousGstr1").GetBoolean(); _ = v.GetProperty("previousGstr3b").GetBoolean(); },
         ["gstr1.lastDate"] = v => _ = new DateOnly(2001, v.GetProperty("month").GetInt32(), v.GetProperty("day").GetInt32()),
-        ["gstr1.upload"] = v => { if (v.GetProperty("maxMegabytes").GetInt32() < 1) throw new FormatException("maxMegabytes must be 1 or more"); },
+        ["gstr1.upload"] = v => { if (v.GetProperty("maxMegabytes").GetInt32() < 1) throw new FormatException("maxMegabytes must be 1 or more"); if (v.TryGetProperty("maxRows", out var r) && r.GetInt32() < 1) throw new FormatException("maxRows must be 1 or more"); },
         ["gstr1.units"] = v => { if (Pairs(v, "codes").Count == 0) throw new FormatException("codes are missing"); },
     };
     /// <summary>Rules the app cannot work without for current periods.</summary>
@@ -190,7 +190,8 @@ public sealed class RuleBook
         ? (r.Value.GetProperty("previousGstr1").GetBoolean(), r.Value.GetProperty("previousGstr3b").GetBoolean(), r) : (false, false, null);
     /// <summary>Last day to report or correct a sale of this date.</summary>
     public DateOnly SaleLastDate(DateOnly docDate) { var v = Need("gstr1.lastDate", docDate).Value; return new(Fy.StartYear(docDate) + 1, v.GetProperty("month").GetInt32(), v.GetProperty("day").GetInt32()); }
-    public int UploadMegabytes(DateOnly month) => Need("gstr1.upload", month).Value.GetProperty("maxMegabytes").GetInt32();
+    /// <summary>The largest file that the portal takes in one upload.</summary>
+    public (long Bytes, int Rows) UploadLimit(DateOnly month) { var v = Need("gstr1.upload", month).Value; return (v.GetProperty("maxMegabytes").GetInt32() * 1_000_000L, v.TryGetProperty("maxRows", out var r) ? r.GetInt32() : 10_000); }
     /// <summary>Unit codes the portal knows: "KGS" and "KILOGRAMS".</summary>
     public IReadOnlyDictionary<string, string> Units(DateOnly month) => Pairs(Need("gstr1.units", month).Value, "codes");
 

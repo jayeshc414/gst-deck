@@ -84,7 +84,7 @@ public class RuleTests
         Assert.Equal((false, true), (Rules.HsnTwoParts(D(2025, 4, 1)), Rules.HsnTwoParts(D(2025, 5, 1)))); Assert.Equal((false, true), (Rules.DocumentsRequired(D(2025, 4, 1)), Rules.DocumentsRequired(D(2025, 5, 1))));
         Assert.Equal((D(2026, 11, 30), D(2027, 11, 30)), (Rules.SaleLastDate(D(2026, 3, 31)), Rules.SaleLastDate(D(2026, 4, 1))));
         Assert.Equal((true, true), (Rules.Gstr1Blocked(D(2026, 10, 1)).Gstr1, Rules.Gstr1Blocked(D(2026, 10, 1)).Gstr3b)); Assert.Null(Rules.Gstr1Blocked(D(2020, 10, 1)).Rule);
-        Assert.Equal(5, Rules.UploadMegabytes(D(2026, 10, 1))); Assert.Equal("KILOGRAMS", Rules.Units(D(2026, 10, 1))["KGS"]);
+        Assert.Equal((5_000_000L, 10_000), Rules.UploadLimit(D(2026, 10, 1))); Assert.Equal("KILOGRAMS", Rules.Units(D(2026, 10, 1))["KGS"]);
         Assert.Equal(D(2025, 9, 21), Rules.RateEnded(12, D(2026, 10, 1))); Assert.Null(Rules.RateEnded(12, D(2025, 9, 1)));
     }
 

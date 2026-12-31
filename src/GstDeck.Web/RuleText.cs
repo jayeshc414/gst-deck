@@ -45,7 +45,7 @@ public static class RuleText
                 "gstr1.documents" => v.GetProperty("required").GetBoolean() ? "Table 13 must be filled, or the portal does not make the summary." : "Table 13 may be left empty.",
                 "gstr1.blocked" => string.Join(" and ", new[] { v.GetProperty("previousGstr1").GetBoolean() ? "GSTR-1" : "", v.GetProperty("previousGstr3b").GetBoolean() ? "GSTR-3B" : "" }.Where(t => t.Length > 0)) + " of the period before.",
                 "gstr1.lastDate" => $"{DayOf(v)} after the financial year of the invoice.",
-                "gstr1.upload" => $"At most {v.GetProperty("maxMegabytes").GetInt32()} MB. The app makes several files when there is more.",
+                "gstr1.upload" => $"At most {v.GetProperty("maxMegabytes").GetInt32()} MB{(v.TryGetProperty("maxRows", out var rows) ? $" and {rows.GetInt32():N0} rows" : "")}. The app makes several files when there is more.",
                 "gstr1.units" => string.Join(", ", v.GetProperty("codes").EnumerateObject().Select(u => $"{u.Name} ({u.Value.GetString()!.ToLowerInvariant()})")) + ".",
                 _ => v.GetRawText(),
             };
