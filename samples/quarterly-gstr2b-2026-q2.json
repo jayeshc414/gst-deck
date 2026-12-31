@@ -1,0 +1,92 @@
+{
+  "chksum": "made-up",
+  "data": {
+    "gstin": "07ZZZZZ0002Z1ZQ",
+    "rtnprd": "092026",
+    "version": "4.0",
+    "gendt": "14-10-2026",
+    "cpsumm": {
+      "b2b": [
+        {
+          "ctin": "07ZZZZZ0201Z1ZP",
+          "trdnm": "Sample North Stores",
+          "supprd": "092026",
+          "ttldocs": 1,
+          "txval": 10000,
+          "igst": 0,
+          "cgst": 900,
+          "sgst": 900,
+          "cess": 0
+        },
+        {
+          "ctin": "06ZZZZZ0202Z1ZQ",
+          "trdnm": "Sample Hill Motors",
+          "supprd": "092026",
+          "ttldocs": 1,
+          "txval": 25000,
+          "igst": 4500,
+          "cgst": 0,
+          "sgst": 0,
+          "cess": 0
+        }
+      ],
+      "cdnr": []
+    },
+    "docdata": {
+      "b2b": [
+        {
+          "ctin": "07ZZZZZ0201Z1ZP",
+          "trdnm": "Sample North Stores",
+          "supprd": "092026",
+          "supfildt": "14-10-2026",
+          "inv": [
+            {
+              "inum": "N/1",
+              "typ": "R",
+              "dt": "05-07-2026",
+              "val": 11800,
+              "pos": "07",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "txval": 10000,
+              "igst": 0,
+              "cgst": 900,
+              "sgst": 900,
+              "cess": 0,
+              "imsStatus": "A"
+            }
+          ]
+        },
+        {
+          "ctin": "06ZZZZZ0202Z1ZQ",
+          "trdnm": "Sample Hill Motors",
+          "supprd": "092026",
+          "supfildt": "14-10-2026",
+          "inv": [
+            {
+              "inum": "HR-77",
+              "typ": "R",
+              "dt": "22-09-2026",
+              "val": 29500,
+              "pos": "07",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "txval": 25000,
+              "igst": 4500,
+              "cgst": 0,
+              "sgst": 0,
+              "cess": 0,
+              "imsStatus": "A"
+            }
+          ]
+        }
+      ],
+      "cdnr": []
+    },
+    "docRejdata": {
+      "b2b": []
+    }
+  }
+}

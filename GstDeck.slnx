@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GstDeck.Core/GstDeck.Core.csproj" />
+    <Project Path="src/GstDeck.Data/GstDeck.Data.csproj" />
+    <Project Path="src/GstDeck.Web/GstDeck.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GstDeck.Tests/GstDeck.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/GstDeck.Samples/GstDeck.Samples.csproj" />
+  </Folder>
+</Solution>

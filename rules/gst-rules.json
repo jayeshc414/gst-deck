@@ -1,0 +1,776 @@
+{
+ "version": "2026.12.31",
+ "publishedOn": "2026-12-31",
+ "description": "GST rules and due dates used by GST Deck. For due dates, from and to refer to the tax period; for invoice rules, to the invoice date.",
+ "notes": [
+  "Only the due-date extensions listed here are known to the app. Check for new ones each month.",
+  "Recommendations of the 57th GST Council meeting (8 October 2026), including the GSTR-3B changes proposed from the April 2027 return, are not law yet and are not in this file."
+ ],
+ "rules": [
+  {
+   "key": "due.gstr1.monthly",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 11
+   },
+   "source": "GSTR-2B FAQ on the GST portal (monthly GSTR-1 cut-off is the 11th); base notification 83/2020-Central Tax",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "The principal notification itself was not opened; the date is stated in the portal FAQ."
+  },
+  {
+   "key": "due.gstr1.quarterly",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 13
+   },
+   "source": "GSTR-2B FAQ on the GST portal (quarterly GSTR-1 cut-off is the 13th); base notification 83/2020-Central Tax",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.iff",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 13
+   },
+   "source": "CGST Rules, rule 59(2): 1st to 13th of the next month, for months 1 and 2 of a quarter",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Optional for the taxpayer. Shown for information, never as overdue."
+  },
+  {
+   "key": "due.gstr2b",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 14
+   },
+   "source": "GSTR-2B FAQ on the GST portal; IMS advisory, para 5",
+   "sourceUrl": "https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "For quarterly filers GSTR-2B is made once a quarter, on the 14th after the quarter."
+  },
+  {
+   "key": "due.gstr3b.monthly",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 20
+   },
+   "source": "CGST Rules, rule 61(1)(i)",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Official consolidated Rules seen are dated 01-06-2021. The March 2026 extension moved the date from the 20th, which agrees."
+  },
+  {
+   "key": "due.gstr3b.quarterly",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "groups": [
+     {
+      "day": 22,
+      "states": [
+       "22",
+       "23",
+       "24",
+       "25",
+       "26",
+       "27",
+       "29",
+       "30",
+       "31",
+       "32",
+       "33",
+       "34",
+       "35",
+       "36",
+       "37"
+      ]
+     },
+     {
+      "day": 24,
+      "states": [
+       "01",
+       "02",
+       "03",
+       "04",
+       "05",
+       "06",
+       "07",
+       "08",
+       "09",
+       "10",
+       "11",
+       "12",
+       "13",
+       "14",
+       "15",
+       "16",
+       "17",
+       "18",
+       "19",
+       "20",
+       "21",
+       "38"
+      ]
+     }
+    ]
+   },
+   "source": "CGST Rules, rule 61(1)(ii) table; same groups in notification 02/2025-Central Tax",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/02-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.pmt06",
+   "from": "2021-01-01",
+   "to": null,
+   "value": {
+    "day": 25
+   },
+   "source": "CGST Rules, rule 61(3)",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Months 1 and 2 of the quarter, quarterly filers only."
+  },
+  {
+   "key": "due.extension",
+   "from": "2024-12-01",
+   "to": "2024-12-31",
+   "value": {
+    "return": "GSTR1",
+    "filer": "Monthly",
+    "period": "2024-12",
+    "date": "2025-01-13"
+   },
+   "source": "Notification 01/2025-Central Tax dated 10-01-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/01-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2024-12-01",
+   "to": "2024-12-31",
+   "value": {
+    "return": "GSTR1",
+    "filer": "Quarterly",
+    "period": "2024-12",
+    "date": "2025-01-15"
+   },
+   "source": "Notification 01/2025-Central Tax dated 10-01-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/01-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2024-12-01",
+   "to": "2024-12-31",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Monthly",
+    "period": "2024-12",
+    "date": "2025-01-22"
+   },
+   "source": "Notification 02/2025-Central Tax dated 10-01-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/02-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2024-12-01",
+   "to": "2024-12-31",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Quarterly",
+    "period": "2024-12",
+    "date": "2025-01-24",
+    "states": [
+     "22",
+     "23",
+     "24",
+     "25",
+     "26",
+     "27",
+     "29",
+     "30",
+     "31",
+     "32",
+     "33",
+     "34",
+     "35",
+     "36",
+     "37"
+    ]
+   },
+   "source": "Notification 02/2025-Central Tax dated 10-01-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/02-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2024-12-01",
+   "to": "2024-12-31",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Quarterly",
+    "period": "2024-12",
+    "date": "2025-01-26",
+    "states": [
+     "01",
+     "02",
+     "03",
+     "04",
+     "05",
+     "06",
+     "07",
+     "08",
+     "09",
+     "10",
+     "11",
+     "12",
+     "13",
+     "14",
+     "15",
+     "16",
+     "17",
+     "18",
+     "19",
+     "20",
+     "21",
+     "38"
+    ]
+   },
+   "source": "Notification 02/2025-Central Tax dated 10-01-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-01/02-2025-ct-eng.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2025-09-01",
+   "to": "2025-09-30",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Monthly",
+    "period": "2025-09",
+    "date": "2025-10-25"
+   },
+   "source": "Notification 17/2025-Central Tax dated 18-10-2025, as reported in the GST Council newsletter, October 2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-11/october_issue.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2025-09-01",
+   "to": "2025-09-30",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Quarterly",
+    "period": "2025-09",
+    "date": "2025-10-25"
+   },
+   "source": "Notification 17/2025-Central Tax dated 18-10-2025, as reported in the GST Council newsletter, October 2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-11/october_issue.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "due.extension",
+   "from": "2026-03-01",
+   "to": "2026-03-31",
+   "value": {
+    "return": "GSTR3B",
+    "filer": "Monthly",
+    "period": "2026-03",
+    "date": "2026-04-21"
+   },
+   "source": "Notification 01/2026-Central Tax dated 21-04-2026, as reported in the GST Council newsletter, April 2026",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2026-05/newsletter_april_issue.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Some news sites say 22 April; the Council newsletter says the twenty-first."
+  },
+  {
+   "key": "itc.timeLimit",
+   "from": "2017-07-01",
+   "to": "2021-03-31",
+   "value": {
+    "month": 10,
+    "day": 20
+   },
+   "source": "CGST Act, section 16(4) before 01-10-2022 (due date of the September return)",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "The September due date varied by class and year, and section 16(5) reopened FY 2017-18 to 2020-21 up to 30-11-2021. Old years need a person to check."
+  },
+  {
+   "key": "itc.timeLimit",
+   "from": "2021-04-01",
+   "to": null,
+   "value": {
+    "month": 11,
+    "day": 30
+   },
+   "source": "CGST Act, section 16(4), as quoted in Circular 237/31/2024-GST",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/circular-237-31-2024-GST.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "30 November after the end of the financial year, or the annual return if filed earlier."
+  },
+  {
+   "key": "itc.unpaidDays",
+   "from": "2017-07-01",
+   "to": null,
+   "value": {
+    "days": 180,
+    "excludeReverseCharge": true
+   },
+   "source": "CGST Act, section 16(2), second and third provisos; rule 37 as amended by notification 26/2022-Central Tax",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2024-05/ct26-2022.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Reverse in proportion to the unpaid amount; take it back on payment. The time limit in section 16(4) does not apply to credit taken back: rule 37(4)."
+  },
+  {
+   "key": "itc.onlyIn2B",
+   "from": "2022-01-01",
+   "to": null,
+   "value": {
+    "required": true
+   },
+   "source": "CGST Act, section 16(2)(aa); rule 36(4)",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/Circular-170-02-2022-GST.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "Current text of section 16(2)(aa) could not be opened from the official Act site."
+  },
+  {
+   "key": "itc.supplierUnpaid37A",
+   "from": "2022-12-26",
+   "to": null,
+   "value": {
+    "supplierBy": {
+     "month": 9,
+     "day": 30
+    },
+    "reverseBy": {
+     "month": 11,
+     "day": 30
+    }
+   },
+   "source": "CGST Rules, rule 37A, inserted by notification 26/2022-Central Tax",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2024-05/ct26-2022.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "ims.active",
+   "from": "2024-10-01",
+   "to": null,
+   "value": {
+    "noActionMeansAccepted": true,
+    "recomputeAfterChange": true
+   },
+   "source": "IMS advisory on the GST portal, paras 5 and 6 and key points 1 and 2",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/news/revised_advisory_on_ims.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Actions can change until GSTR-3B is filed. Any change after GSTR-2B is made needs a recompute."
+  },
+  {
+   "key": "ims.reverseChargeInIms",
+   "from": "2024-10-01",
+   "to": null,
+   "value": {
+    "included": false
+   },
+   "source": "IMS advisory, key point 3: inward RCM supplies do not go to IMS",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/news/revised_advisory_on_ims.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "ims.creditNotePending",
+   "from": "2024-10-01",
+   "to": "2025-09-30",
+   "value": {
+    "allowed": false,
+    "maxPeriods": 0
+   },
+   "source": "IMS advisory: pending not allowed for credit notes",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/news/revised_advisory_on_ims.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "ims.creditNotePending",
+   "from": "2025-10-01",
+   "to": null,
+   "value": {
+    "allowed": true,
+    "maxPeriods": 1
+   },
+   "source": "FAQ on new changes in IMS from the October 2025 tax period, questions 1 and 4",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/news/creative_faq_on_gstr9_for_24_25_dt_15_oct_25_v6_final.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "One month for monthly filers, one quarter for quarterly filers. The portal's other FAQ page still shows the older rule."
+  },
+  {
+   "key": "ims.importGoods",
+   "from": "2025-10-01",
+   "to": null,
+   "value": {
+    "included": true,
+    "rejectAllowed": false
+   },
+   "source": "Advisory on Bill of Entry in IMS dated 30-10-2025",
+   "sourceUrl": "https://tutorial.gst.gov.in/downloads/news/creative_advisory_on_boe_in_ims_final_30th_october_2025.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "invoice.number",
+   "from": "2017-07-01",
+   "to": null,
+   "value": {
+    "maxLength": 16
+   },
+   "source": "CGST Rules, rule 46(b): up to 16 characters; letters, digits, hyphen and slash",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/01062021-CGST-Rules-2017-Part-A-Rules.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": ""
+  },
+  {
+   "key": "gst.rates",
+   "from": "2017-07-01",
+   "to": "2025-09-21",
+   "value": {
+    "usual": [
+     0,
+     0.1,
+     0.25,
+     1,
+     1.5,
+     3,
+     5,
+     6,
+     7.5,
+     12,
+     18,
+     28
+    ],
+    "check": []
+   },
+   "source": "Rate slabs before 22-09-2025",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-09/press_release_press_information_bureau_0.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "Main slabs 5, 12, 18 and 28 are in the 56th Council press release. The special low rates were not confirmed one by one."
+  },
+  {
+   "key": "gst.rates",
+   "from": "2025-09-22",
+   "to": null,
+   "value": {
+    "usual": [
+     0,
+     0.1,
+     0.25,
+     1,
+     1.5,
+     3,
+     5,
+     6,
+     7.5,
+     18,
+     40
+    ],
+    "check": [
+     12,
+     28
+    ]
+   },
+   "source": "56th GST Council press release (two main rates, 5 and 18, and a special 40)",
+   "sourceUrl": "https://gstcouncil.gov.in/sites/default/files/2025-09/press_release_press_information_bureau_0.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "12 and 28 were withdrawn for most goods, so the app asks a person to check them. The special low rates were not confirmed one by one."
+  },
+  {
+   "key": "itc.blocked",
+   "from": "2017-07-01",
+   "to": "2023-09-30",
+   "value": {
+    "categories": [
+     {
+      "code": "17(5)(a)",
+      "label": "Passenger vehicles up to 13 seats",
+      "keywords": [
+       "motor car",
+       "car purchase",
+       "vehicle purchase",
+       "motor vehicle"
+      ]
+     },
+     {
+      "code": "17(5)(ab)",
+      "label": "Insurance, repair and servicing of those vehicles",
+      "keywords": [
+       "car insurance",
+       "vehicle insurance",
+       "car repair",
+       "vehicle repair",
+       "vehicle maintenance",
+       "car maintenance"
+      ]
+     },
+     {
+      "code": "17(5)(b)(i)",
+      "label": "Food, catering, beauty, health, vehicle hire, life and health insurance",
+      "keywords": [
+       "food",
+       "catering",
+       "canteen",
+       "restaurant",
+       "meals",
+       "beauty",
+       "health insurance",
+       "mediclaim",
+       "life insurance",
+       "rent a cab",
+       "car hire",
+       "cab hire",
+       "taxi",
+       "staff welfare"
+      ]
+     },
+     {
+      "code": "17(5)(b)(ii)",
+      "label": "Club, health and fitness membership",
+      "keywords": [
+       "club",
+       "gym",
+       "fitness"
+      ]
+     },
+     {
+      "code": "17(5)(b)(iii)",
+      "label": "Holiday travel for employees",
+      "keywords": [
+       "leave travel",
+       "ltc",
+       "holiday"
+      ]
+     },
+     {
+      "code": "17(5)(c)",
+      "label": "Works contract for immovable property",
+      "keywords": [
+       "works contract",
+       "civil work"
+      ]
+     },
+     {
+      "code": "17(5)(d)",
+      "label": "Construction of immovable property on own account",
+      "keywords": [
+       "construction",
+       "building",
+       "renovation"
+      ]
+     },
+     {
+      "code": "17(5)(e)",
+      "label": "Bought from a composition supplier",
+      "keywords": [
+       "composition"
+      ]
+     },
+     {
+      "code": "17(5)(g)",
+      "label": "Personal use",
+      "keywords": [
+       "personal",
+       "drawings"
+      ]
+     },
+     {
+      "code": "17(5)(h)",
+      "label": "Lost, stolen, destroyed, written off, gifts, free samples",
+      "keywords": [
+       "gift",
+       "free sample",
+       "written off",
+       "goods lost",
+       "stolen",
+       "destroyed"
+      ]
+     }
+    ]
+   },
+   "source": "CGST Act, section 17(5), official text as on 31-08-2021",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf",
+   "confirmed": true,
+   "checkedOn": "2026-12-31",
+   "note": "Keywords are this app's own, to help a person spot likely cases."
+  },
+  {
+   "key": "itc.blocked",
+   "from": "2023-10-01",
+   "to": null,
+   "value": {
+    "categories": [
+     {
+      "code": "17(5)(a)",
+      "label": "Passenger vehicles up to 13 seats",
+      "keywords": [
+       "motor car",
+       "car purchase",
+       "vehicle purchase",
+       "motor vehicle"
+      ]
+     },
+     {
+      "code": "17(5)(ab)",
+      "label": "Insurance, repair and servicing of those vehicles",
+      "keywords": [
+       "car insurance",
+       "vehicle insurance",
+       "car repair",
+       "vehicle repair",
+       "vehicle maintenance",
+       "car maintenance"
+      ]
+     },
+     {
+      "code": "17(5)(b)(i)",
+      "label": "Food, catering, beauty, health, vehicle hire, life and health insurance",
+      "keywords": [
+       "food",
+       "catering",
+       "canteen",
+       "restaurant",
+       "meals",
+       "beauty",
+       "health insurance",
+       "mediclaim",
+       "life insurance",
+       "rent a cab",
+       "car hire",
+       "cab hire",
+       "taxi",
+       "staff welfare"
+      ]
+     },
+     {
+      "code": "17(5)(b)(ii)",
+      "label": "Club, health and fitness membership",
+      "keywords": [
+       "club",
+       "gym",
+       "fitness"
+      ]
+     },
+     {
+      "code": "17(5)(b)(iii)",
+      "label": "Holiday travel for employees",
+      "keywords": [
+       "leave travel",
+       "ltc",
+       "holiday"
+      ]
+     },
+     {
+      "code": "17(5)(c)",
+      "label": "Works contract for immovable property",
+      "keywords": [
+       "works contract",
+       "civil work"
+      ]
+     },
+     {
+      "code": "17(5)(d)",
+      "label": "Construction of immovable property on own account",
+      "keywords": [
+       "construction",
+       "building",
+       "renovation"
+      ]
+     },
+     {
+      "code": "17(5)(e)",
+      "label": "Bought from a composition supplier",
+      "keywords": [
+       "composition"
+      ]
+     },
+     {
+      "code": "17(5)(fa)",
+      "label": "Corporate social responsibility",
+      "keywords": [
+       "csr",
+       "corporate social"
+      ]
+     },
+     {
+      "code": "17(5)(g)",
+      "label": "Personal use",
+      "keywords": [
+       "personal",
+       "drawings"
+      ]
+     },
+     {
+      "code": "17(5)(h)",
+      "label": "Lost, stolen, destroyed, written off, gifts, free samples",
+      "keywords": [
+       "gift",
+       "free sample",
+       "written off",
+       "goods lost",
+       "stolen",
+       "destroyed"
+      ]
+     }
+    ]
+   },
+   "source": "CGST Act, section 17(5) with clause (fa) added by the Finance Act 2023",
+   "sourceUrl": "https://cbic-gst.gov.in/pdf/CGST-Act-Updated-31082021.pdf",
+   "confirmed": false,
+   "checkedOn": null,
+   "note": "Clause (fa) and its start date could not be confirmed on an official site. The 57th Council (October 2026) recommended relaxing catering, health and life insurance, free samples and others; that is not yet law."
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+Bill Date,Bill No,Party Name,GSTIN,Taxable Amount,CGST,SGST,IGST,Invoice Total
+05-07-2026,N/1,Sample North Stores,07ZZZZZ0201Z1ZP,"10,000.00",900.00,900.00,,"11,800.00"
+18-08-2026,N/2,Sample North Stores,07ZZZZZ0201Z1ZP,"4,000.00",100.00,100.00,,"4,200.00"
+22-09-2026,HR-77,Sample Hill Motors,06ZZZZZ0202Z1ZQ,"25,000.00",,,"4,500.00","29,500.00"
+Total,,,,"39,000.00","1,000.00","1,000.00","4,500.00","45,500.00"

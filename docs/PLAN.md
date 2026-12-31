@@ -1,0 +1,40 @@
+# Plan: GST Deck, stage 1
+
+A GST compliance app for a firm that handles monthly GST for many clients.
+Stage 1 covers purchases, ITC and the status board. One office PC runs it; staff open it in a browser.
+
+## Milestones
+
+| # | Milestone | Done when |
+|---|---|---|
+| 1 | **Foundation**: solution, database, login and roles, audit log, client list, backup and restore, CI | An admin can set up the app, add users and clients, back up and restore |
+| 2 | **Rules and status board**: dated rules file, due dates, workspaces, filing with ARN | The board shows every client, what is pending and by when, using that month's rules |
+| 3 | **Purchase import**: Excel/CSV with saved mapping, TallyPrime XML read as a stream, ledger classification, control totals | Totals prove nothing was left out; unclassified tax ledgers stop the review |
+| 4 | **Portal import and matching**: GSTR-2B and IMS files, validation, matching with reasons | The sample set gives its known answers |
+| 5 | **Decisions and review**: eligibility flags, IMS suggestions, decisions, reviewer approval | Nothing is decided without a person; open exceptions need a remark |
+| 6 | **Exports, samples, documents**: Excel workbook, sample set, README, decisions | A new person can run it on Windows or Mac from the README |
+
+Each milestone is tested and pushed before the next starts.
+
+## Order of work for one client and month
+
+1. Import purchases (Excel, CSV or Tally XML). Classify any unknown tax ledger.
+2. Import the IMS file and match the books against it.
+3. A person decides accept, reject or pending for each IMS record, then does it on the portal.
+4. Recompute GSTR-2B on the portal, download it, import it and match again.
+5. Decide the exceptions and eligibility flags.
+6. Send for review. The reviewer approves, with a remark on every exception still open.
+7. Record GSTR-1 and GSTR-3B with their ARN.
+
+## Later, not now
+
+| Stage | What | Place left for it |
+|---|---|---|
+| 2 | Sales and GSTR-1 | `ReturnType.Gstr1` file folder, filings and due dates already exist |
+| 3 | Client messages and reminders | Client contacts, pending list by due date, supplier follow-up list |
+| 4 | GSTR-3B and payment | `ReturnType.Gstr3b`, decisions stored per document, dated rules file |
+
+Stage 4 is last because the 57th GST Council meeting (8 October 2026) recommended changes to how
+GSTR-3B is corrected, from the April 2027 return. They are recommendations, not yet law.
+
+Not in this build: portal login, filing, OTP or any automatic sending.

@@ -1,0 +1,136 @@
+{
+  "note": "Made-up data. These answers were written by hand, not by the app.",
+  "client": {
+    "gstin": "29ZZZZZ0001Z1ZL",
+    "period": "2026-10"
+  },
+  "ledgersToClassify": [
+    "CGST 9%",
+    "SGST 9%"
+  ],
+  "afterClassifying": {
+    "rows": 15,
+    "cgst": 14025.00,
+    "sgst": 14025.00,
+    "igst": 64440.00,
+    "monthEndAdjustmentRows": 2
+  },
+  "gstr2b": [
+    {
+      "invoiceNo": "INV/2026-27/0045",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "MH778",
+      "result": "Probable",
+      "mustSay": "written differently"
+    },
+    {
+      "invoiceNo": "A-12",
+      "result": "Probable",
+      "mustSay": "rounding"
+    },
+    {
+      "invoiceNo": "A-19",
+      "result": "ValueMismatch",
+      "mustSay": "2,000.00"
+    },
+    {
+      "invoiceNo": "K/55",
+      "result": "MissingInPortal",
+      "mustSay": "but not this one"
+    },
+    {
+      "invoiceNo": "CN/9",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "1234567",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "C-7",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "MH-102",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "MH-009",
+      "result": "Exact",
+      "mustSay": "ITC is not available"
+    },
+    {
+      "invoiceNo": "INV/2026-27/0060",
+      "result": "Exact",
+      "mustSay": "all amounts are the same"
+    },
+    {
+      "invoiceNo": "INV/2026-27/0051",
+      "result": "MissingInBooks",
+      "mustSay": "not in books"
+    },
+    {
+      "invoiceNo": "ZZ/9",
+      "result": "MissingInBooks",
+      "mustSay": "rejected part"
+    }
+  ],
+  "ims": {
+    "INV/2026-27/0045": "Accept",
+    "MH-778": "Accept",
+    "A-12": "Accept",
+    "A-19": "Pending",
+    "CN/9": "Accept",
+    "INV/2026-27/0051": "Pending",
+    "ZZ/9": "Pending",
+    "1234567": "Accept"
+  },
+  "flags": {
+    "S17_5": [
+      "C-7"
+    ],
+    "UNPAID_180": [
+      "MH-009",
+      "MH-102"
+    ],
+    "TIME_LIMIT": [
+      "MH-009"
+    ],
+    "ITC_NOT_AVAILABLE": [
+      "MH-009"
+    ],
+    "REVERSE_CHARGE": [
+      "J/2"
+    ],
+    "DUPLICATE": [
+      "A-12"
+    ],
+    "MISSING_IN_2B": [
+      "A-12",
+      "K/55"
+    ],
+    "MISSING_IN_BOOKS": [
+      "INV/2026-27/0051"
+    ],
+    "MISMATCH": [
+      "A-19"
+    ],
+    "PROBABLE_MATCH": [
+      "A-12",
+      "MH-778"
+    ],
+    "REVERSAL": [
+      "J/3"
+    ],
+    "MISSING_FIELD": [
+      "J/2"
+    ]
+  }
+}
