@@ -152,9 +152,10 @@ public class LargeFileTests
         {
             BigTally.Write(p, 60000); // about 90 MB
             // Outside the period, so only the reader itself could hold memory.
-            GC.Collect(); var before = GC.GetTotalMemory(true); long peak = 0;
-            var r = TallyImporter.Read(p, new TaxPeriod(D(2026, 9, 1), FilerType.Monthly), new Dictionary<string, LedgerClass>(), Rules.AllRates, new Now(() => peak = Math.Max(peak, GC.GetTotalMemory(true) - before)));
-            Assert.Empty(r.Lines); Assert.InRange(peak, 1, new FileInfo(p).Length / 5);
+            // The largest rise above any earlier reading: what other tests left behind can still be freed meanwhile, so a reading can also fall.
+            GC.Collect(); GC.WaitForPendingFinalizers(); long low = GC.GetTotalMemory(true), rise = 0; var readings = 0;
+            var r = TallyImporter.Read(p, new TaxPeriod(D(2026, 9, 1), FilerType.Monthly), new Dictionary<string, LedgerClass>(), Rules.AllRates, new Now(() => { var now = GC.GetTotalMemory(true); low = Math.Min(low, now); rise = Math.Max(rise, now - low); readings++; }));
+            Assert.Empty(r.Lines); Assert.InRange(readings, 5, 1000); Assert.InRange(rise, 0, new FileInfo(p).Length / 5);
         }
         finally { File.Delete(p); }
     }
