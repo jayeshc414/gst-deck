@@ -34,6 +34,14 @@ public class Client
     public DateTime CreatedAt { get; set; }
     /// <summary>Saved Excel/CSV column mapping, as JSON.</summary>
     public string? ColumnMapping { get; set; }
+    /// <summary>The same for the client's sales file.</summary>
+    public string? SalesMapping { get; set; }
+    /// <summary>Turnover of the last financial year was above the limit for longer HSN codes (Rs 5 crore).</summary>
+    public bool LargeTurnover { get; set; }
+    /// <summary>The law asks this client for e-invoices.</summary>
+    public bool MakesEInvoices { get; set; }
+    /// <summary>Names of the client's accounts in TallyPrime, for sales entries that the app writes. JSON.</summary>
+    public string? TallyNames { get; set; }
     public List<ClientContact> Contacts { get; set; } = [];
 }
 
@@ -91,7 +99,16 @@ public class Workspace
     public TaxPeriod Period => new(Start, Filer);
 }
 
-public enum FileKind { PurchaseSheet, TallyXml, Ims, Gstr2b }
+public enum FileKind
+{
+    PurchaseSheet, TallyXml, Ims, Gstr2b,
+    SalesSheet,
+    /// <summary>A Tally export from which the sales are taken.</summary>
+    SalesTally,
+    /// <summary>A Tally export that the sales are only compared with.</summary>
+    BooksTally,
+    EInvoices,
+}
 
 public class StoredFile
 {
@@ -115,6 +132,8 @@ public class ImportBatch
     public int FileId { get; set; }
     public StoredFile File { get; set; } = null!;
     public FileKind Kind { get; set; }
+    /// <summary>For sales: first day of the month it was imported for.</summary>
+    public DateOnly? Month { get; set; }
     public bool IsCurrent { get; set; }
     public int Rows { get; set; }
     public string ImportedBy { get; set; } = "";
@@ -187,36 +206,14 @@ public class ImsDecision
     public DateTime DecidedAt { get; set; }
 }
 
-public class FindingRow
+public class FindingRow : FindingBase
 {
-    public long Id { get; set; }
     public int WorkspaceId { get; set; }
-    public string Code { get; set; } = "";
     public FindingGroup Group { get; set; }
-    public string Key { get; set; } = "";
-    public string Title { get; set; } = "";
-    public string Reason { get; set; } = "";
-    public string Party { get; set; } = "";
-    public string Gstin { get; set; } = "";
-    public string DocNo { get; set; } = "";
-    public DateOnly? Date { get; set; }
-    public decimal Amount { get; set; }
-    public string Fingerprint { get; set; } = "";
     /// <summary>Register rows this is about: ",12,13,".</summary>
     public string LineIds { get; set; } = "";
     public PortalSource? Source { get; set; }
     public Decision Suggested { get; set; }
-    public Decision Decision { get; set; }
-    public string Remark { get; set; } = "";
-    public string DecidedBy { get; set; } = "";
-    public DateTime? DecidedAt { get; set; }
-    public string ReviewerRemark { get; set; } = "";
-    public string ReviewerRemarkBy { get; set; } = "";
-    /// <summary>No longer found in the data. Kept because a person had decided on it.</summary>
-    public bool Gone { get; set; }
-    /// <summary>Nobody has decided yet, or it is still being followed up.</summary>
-    public bool IsOpen => !Gone && Decision is (Decision.None or Decision.FollowUp);
-    public bool NeedsDecision => !Gone && Decision == Decision.None;
     public IEnumerable<long> Lines => Ids.Parse(LineIds);
 }
 
@@ -231,6 +228,13 @@ public class Filing
     public string Arn { get; set; } = "";
     public string EnteredBy { get; set; } = "";
     public DateTime EnteredAt { get; set; }
+    /// <summary>Tax that the portal showed, typed by a person to compare it with the approval.</summary>
+    public decimal? Igst { get; set; }
+    public decimal? Cgst { get; set; }
+    public decimal? Sgst { get; set; }
+    public decimal? Cess { get; set; }
+    /// <summary>Why they differ from the approval.</summary>
+    public string Note { get; set; } = "";
 }
 
 public class RuleSet

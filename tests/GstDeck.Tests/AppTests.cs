@@ -16,8 +16,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace GstDeck.Tests;
 
 /// <summary>The real app with its own empty data folder for each test.</summary>
-public sealed class TestApp(params IReturnFileMaker[] makers) : WebApplicationFactory<Program>
+public sealed class TestApp : WebApplicationFactory<Program>
 {
+    private readonly IReturnFileMaker[] makers;
+    /// <summary>The day is fixed, so that the made-up month does not get too old for the rules. A test can move it.</summary>
+    public TestApp(params IReturnFileMaker[] makers) { this.makers = makers; Clock.Pretend = T.D(2026, 12, 31); }
     public string Folder { get; } = Directory.CreateTempSubdirectory("gstdeck-test").FullName;
     protected override void ConfigureWebHost(IWebHostBuilder b) => b.UseSetting("DataFolder", Folder).UseEnvironment("Production").ConfigureTestServices(s => { foreach (var m in makers) s.AddSingleton(m); });
     public S Get<S>() where S : notnull => Services.GetRequiredService<S>();

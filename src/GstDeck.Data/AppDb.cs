@@ -19,6 +19,11 @@ public class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>
     public DbSet<ImsDecision> ImsDecisions => Set<ImsDecision>();
     public DbSet<FindingRow> Findings => Set<FindingRow>();
     public DbSet<Filing> Filings => Set<Filing>();
+    public DbSet<SalesReturn> SalesReturns => Set<SalesReturn>();
+    public DbSet<SalesRow> SalesRows => Set<SalesRow>();
+    public DbSet<SalesFindingRow> SalesFindings => Set<SalesFindingRow>();
+    public DbSet<SalesFixRow> SalesFixes => Set<SalesFixRow>();
+    public DbSet<SalesAnswerRow> SalesAnswers => Set<SalesAnswerRow>();
     public DbSet<RuleSet> RuleSets => Set<RuleSet>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
@@ -39,7 +44,7 @@ public class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>
             e.HasIndex(x => x.Gstin).IsUnique();
             e.HasOne(x => x.AssignedTo).WithMany().HasForeignKey(x => x.AssignedToId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Contacts).WithOne().HasForeignKey(x => x.ClientId);
-            Long(e.Property(x => x.ColumnMapping)); Long(e.Property(x => x.Notes));
+            Long(e.Property(x => x.ColumnMapping)); Long(e.Property(x => x.SalesMapping)); Long(e.Property(x => x.TallyNames)); Long(e.Property(x => x.Notes));
         });
         b.Entity<LedgerMap>(e => { e.HasIndex(x => new { x.ClientId, x.Ledger }).IsUnique(); e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId); e.Property(x => x.Rate).HasPrecision(9, 3); });
         b.Entity<Workspace>(e => { e.HasIndex(x => new { x.ClientId, x.Start, x.Filer }).IsUnique(); e.Ignore(x => x.Period); Long(e.Property(x => x.ReviewNote)); Long(e.Property(x => x.NoPurchasesNote)); });
@@ -74,10 +79,29 @@ public class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>
         b.Entity<ImsDecision>(e => { e.HasIndex(x => new { x.WorkspaceId, x.Key }).IsUnique(); Long(e.Property(x => x.Remark)); });
         b.Entity<FindingRow>(e =>
         {
-            e.HasIndex(x => x.WorkspaceId); Long(e.Property(x => x.Key)); Long(e.Property(x => x.Reason)); Long(e.Property(x => x.Remark)); Long(e.Property(x => x.ReviewerRemark)); Long(e.Property(x => x.Fingerprint)); Long(e.Property(x => x.LineIds));
-            e.Ignore(x => x.IsOpen); e.Ignore(x => x.NeedsDecision); e.Ignore(x => x.Lines);
+            e.HasIndex(x => x.WorkspaceId); Finding(e); Long(e.Property(x => x.LineIds)); e.Ignore(x => x.Lines);
         });
-        b.Entity<Filing>(e => { e.HasIndex(x => new { x.ClientId, x.Return, x.Month }).IsUnique(); e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId); });
+        static void Finding<T>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<T> e) where T : FindingBase
+        {
+            Long(e.Property(x => x.Key)); Long(e.Property(x => x.Reason)); Long(e.Property(x => x.Remark)); Long(e.Property(x => x.ReviewerRemark)); Long(e.Property(x => x.Fingerprint));
+            e.Ignore(x => x.IsOpen); e.Ignore(x => x.NeedsDecision);
+        }
+        b.Entity<SalesReturn>(e =>
+        {
+            e.HasIndex(x => new { x.WorkspaceId, x.Return, x.Month }).IsUnique(); e.HasOne(x => x.Workspace).WithMany().HasForeignKey(x => x.WorkspaceId);
+            Long(e.Property(x => x.NoSalesNote)); Long(e.Property(x => x.NoBooksNote)); Long(e.Property(x => x.BooksJson)); Long(e.Property(x => x.IssuedJson)); Long(e.Property(x => x.ReviewNote));
+        });
+        b.Entity<SalesRow>(e =>
+        {
+            e.HasKey(x => x.Id); e.HasIndex(x => new { x.WorkspaceId, x.Side }); e.HasIndex(x => x.NumberKey);
+            e.HasOne<ImportBatch>().WithMany().HasForeignKey(x => x.BatchId);
+            e.Property(x => x.Rate).HasPrecision(9, 3); e.Property(x => x.Quantity).HasPrecision(18, 4);
+            e.Ignore(x => x.Excluded); e.Ignore(x => x.Reported);
+        });
+        b.Entity<SalesFindingRow>(e => { e.HasIndex(x => x.SalesReturnId); e.HasOne<SalesReturn>().WithMany().HasForeignKey(x => x.SalesReturnId); Finding(e); Long(e.Property(x => x.Docs)); });
+        b.Entity<SalesFixRow>(e => { e.HasIndex(x => x.WorkspaceId); e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId); Long(e.Property(x => x.Remark)); e.Ignore(x => x.Fix); });
+        b.Entity<SalesAnswerRow>(e => { e.HasIndex(x => new { x.ClientId, x.Kind }); e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId); });
+        b.Entity<Filing>(e => { e.HasIndex(x => new { x.ClientId, x.Return, x.Month }).IsUnique(); e.HasOne<Client>().WithMany().HasForeignKey(x => x.ClientId); Long(e.Property(x => x.Note)); });
         b.Entity<RuleSet>(e => Long(e.Property(x => x.Json)));
         b.Entity<Setting>(e => { e.HasKey(x => x.Key); });
         b.Entity<AuditEntry>(e => { e.HasIndex(x => x.At); e.HasIndex(x => x.ClientId); Long(e.Property(x => x.Details)); });
@@ -119,8 +143,11 @@ public sealed class UserException(string message) : Exception(message);
 
 public static class Clock
 {
+    private static readonly AsyncLocal<DateOnly?> Set = new();
+    /// <summary>Only for tests: the day that counts as today for everything that one test calls. Null is the real day.</summary>
+    public static DateOnly? Pretend { get => Set.Value; set => Set.Value = value; }
     /// <summary>Due dates follow the Indian calendar, whatever the computer is set to.</summary>
-    public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
+    public static DateOnly Today => Set.Value ?? DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
     public static DateTime Local(DateTime utc) => utc.AddMinutes(330);
     public static string Show(DateTime? utc) => utc is { } t ? Local(t).ToString("dd MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "";
 }

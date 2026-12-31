@@ -13,6 +13,9 @@ public sealed record CompareRow(CompareKind Kind, SalesDoc? Mine, SalesDoc? Othe
     public SaleSum Difference => (Mine?.Sum ?? new()) - (Other?.Sum ?? new());
 }
 
+/// <summary>One reason why the return and the books do not add up to the same, with its part of the difference.</summary>
+public sealed record VarianceRow(string Name, int Count, SaleSum Difference);
+
 /// <summary>Compares the sales working with the books, or with the e-invoices, document by document.</summary>
 public static class SalesCompare
 {
@@ -76,8 +79,26 @@ public static class SalesCompare
     private static SalesFinding Of(string code, SalesDoc d, string title, string reason, CompareRow r) => new(code, $"{code}|{d.First.SourceKey}", title, reason, d.First.BuyerName, d.First.BuyerGstin, d.First.Number, d.First.Date, d.Value,
         string.Join('|', new[] { r.Mine, r.Other }.Select(x => x is null ? "" : $"{Money.Key(x.Sum.Taxable)}/{Money.Key(x.Sum.Tax)}/{x.First.BuyerGstin}/{x.First.Date:yyyyMMdd}/{x.First.PlaceOfSupply}/{x.First.Supply}")), r.Mine is null ? [] : r.Mine.Lines.Select(l => l.SourceKey).Distinct().ToList());
 
+    /// <summary>
+    /// Explains the whole difference between what is reported and what the books have. The rows add up to it exactly.
+    /// </summary>
+    public static List<VarianceRow> Variance(SalesWork w, IReadOnlyList<SalesDoc> mine, IReadOnlyList<SalesDoc> books, IReadOnlyList<CompareRow> rows)
+    {
+        var out_ = w.LeftOut.ToHashSet(); var res = new List<VarianceRow>();
+        bool Out(CompareRow r) => r.Mine is not null && out_.Contains(r.Mine);
+        void Add(string name, IEnumerable<CompareRow> of, Func<CompareRow, SaleSum> diff) { var l = of.ToList(); if (l.Count > 0) res.Add(new(name, l.Count, l.Aggregate(new SaleSum(), (a, r) => a + diff(r)))); }
+        Add("In the return, but not in the books", rows.Where(r => r.Kind == CompareKind.OnlyHere && !Out(r)), r => r.Mine!.Sum);
+        Add("In the books, but not in the return", rows.Where(r => r.Kind == CompareKind.OnlyThere), r => -r.Other!.Sum);
+        Add("In both, with other details or amounts", rows.Where(r => r.Kind == CompareKind.Differs && !Out(r)), r => r.Difference);
+        Add("Left out of the return by a person, but in the books", rows.Where(r => Out(r) && r.Other is not null), r => -r.Other!.Sum);
+        Add("Rounding", rows.Where(r => r.Kind == CompareKind.Same && !Out(r) && r.Difference != default), r => r.Difference);
+        if (Unnumbered(mine.Where(d => !out_.Contains(d))) - Unnumbered(books) is var loose && loose != default) res.Add(new("Sales without a number", 0, loose));
+        return res;
+    }
+
     /// <summary>Questions from the comparison with the books.</summary>
-    public static List<SalesFinding> WithBooks(SalesWork w, IReadOnlyList<SalesDoc> books, IReadOnlyList<CompareRow> rows)
+    /// <param name="mine">The documents of the working that were compared.</param>
+    public static List<SalesFinding> WithBooks(SalesWork w, IReadOnlyList<SalesDoc> mine, IReadOnlyList<SalesDoc> books, IReadOnlyList<CompareRow> rows)
     {
         var out_ = w.LeftOut.ToHashSet();
         var all = rows.Where(r => r.Kind != CompareKind.Same && (r.Mine is null || !out_.Contains(r.Mine))).Select(r => r.Kind switch
@@ -86,7 +107,7 @@ public static class SalesCompare
             CompareKind.OnlyHere => Of("BOOKS_MISSING", r.Mine!, "Not in the books", "The document is in the sales working, but not in the books of this period.", r),
             _ => Of("BOOKS_ONLY", r.Other!, "In the books, but not in the sales working", $"{(r.Other!.First.Voucher.Length > 0 ? r.Other.First.Voucher : "Sale")} of {Money.Show(r.Other.Value)} in the books. If it is a sale of this period, it is missing from the return.", r),
         }).ToList();
-        var (a, b) = (Unnumbered(All(w)), Unnumbered(books));
+        var (a, b) = (Unnumbered(mine.Where(d => !out_.Contains(d))), Unnumbered(books));
         if (!(a - b).Within(Rounding)) all.Add(new("BOOKS_TOTAL", "BOOKS_TOTAL|unnumbered", "Sales without a number do not agree with the books", Explain(a, b), "", "", "", null, (a - b).Total, $"{Money.Key(a.Total)}|{Money.Key(b.Total)}", []));
         return all;
     }

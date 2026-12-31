@@ -233,7 +233,7 @@ public static class SalesSheet
                     Value = Cells.TryAmount(Cell(SalesField.Value), out var v, creditIsPlus: true) && v != 0 ? v : null, PlaceOfSupply = States.Parse(T(SalesField.PlaceOfSupply)) ?? T(SalesField.PlaceOfSupply),
                     Supply = supply?.Supply ?? SupplyKind.Regular, ReverseCharge = SaleWords.Yes(T(SalesField.ReverseCharge)), EcomGstin = Gstin.Clean(T(SalesField.EcomGstin)),
                     Kind = k ?? TaxKind.NotGiven, Rate = rate, Taxable = s.Taxable, Igst = s.Igst, Cgst = s.Cgst, Sgst = s.Sgst, Cess = s.Cess, TaxFromRate = !hasTax && k is null or TaxKind.Taxable,
-                    Hsn = Hsn.Clean(T(SalesField.Hsn)), Item = T(SalesField.Item), Unit = T(SalesField.Unit), Quantity = Money.Round(qty), PortCode = T(SalesField.PortCode).ToUpperInvariant(),
+                    Hsn = Hsn.Clean(T(SalesField.Hsn)), Item = T(SalesField.Item), Unit = T(SalesField.Unit), Quantity = Math.Round(qty, 4), PortCode = T(SalesField.PortCode).ToUpperInvariant(),
                     ShippingBillNo = T(SalesField.ShippingBillNo), ShippingBillDate = Dt(SalesField.ShippingBillDate), OriginalNo = T(SalesField.OriginalNo), OriginalDate = Dt(SalesField.OriginalDate),
                     Irn = T(SalesField.Irn), Voucher = docText, Ledgers = T(SalesField.Ledger),
                 };

@@ -145,6 +145,17 @@ public class SalesFixTests
     }
 
     [Fact]
+    public void Why_there_is_no_tax_is_said_only_for_rows_without_tax()
+    {
+        SaleLine[] Rows() => [Sales.Line("1", Sales.Near, 1000, also: l => l.Kind = TaxKind.NotGiven), Sales.Line("1", Sales.Near, 50, 0, also: l => { l.Kind = TaxKind.NotGiven; l.Item = "Milk"; })];
+        var fix = SalesFixes.Make(Rows(), [.. Build(Rows()).Lines], SalesFixField.Kind, "Exempt").Single(); var w = Build(Rows(), fix);
+        Assert.Equal([TaxKind.Taxable, TaxKind.Exempt], w.Lines.Select(l => l.Kind)); Assert.Equal([(SalesTable.T4A, 1180m), (SalesTable.T8, 50m)], Sales.Make(w).Totals.Select(t => (t.Table, t.Sum.Total)));
+        // A sale that the file calls exempt, but with tax, can be made taxable.
+        SaleLine[] Odd() => [Sales.Line("1", Sales.Near, 1000, also: l => { l.Kind = TaxKind.Exempt; l.Cgst = l.Sgst = 90; })];
+        Assert.Equal((SalesTable.T4A, 180m), Sales.Make(Build(Odd(), SalesFixes.Make(Odd(), Odd(), SalesFixField.Kind, "Taxable").Single())).Totals.Select(t => (t.Table, t.Sum.Tax)).Single());
+    }
+
+    [Fact]
     public void The_type_of_tax_can_be_put_right()
     {
         SaleLine[] Rows() => [Sales.Line("1", Sales.Near, 1000, also: l => l.Igst = 180)];
@@ -187,7 +198,7 @@ public class SalesCheckTests
     public static TheoryData<string, string> Problems() => new()
     {
         { "GSTIN_INVALID", "gstin" }, { "GSTIN_OWN", "own" }, { "GSTIN_NEEDED", "sez" }, { "GSTIN_NEEDED", "rcm" }, { "NUMBER_MISSING", "nonumber" }, { "NUMBER_BAD", "badnumber" }, { "NUMBER_BAD", "longnumber" }, { "DATE_MISSING", "nodate" }, { "DATE_AFTER", "after" }, { "TOO_LATE", "late" }, { "LATE_DOC", "early" },
-        { "PLACE_MISSING", "noplace" }, { "PLACE_UNKNOWN", "oddplace" }, { "PLACE_ASSUMED", "assumed" }, { "TAX_TYPE", "igst" }, { "TAX_TYPE", "cgst" }, { "TAX_TYPE", "both" }, { "TAX_TYPE", "unequal" }, { "TAX_NOT_EXPECTED", "lut" }, { "TAX_MISSING", "notax" }, { "KIND_MISSING", "nokind" }, { "KIND_MISSING", "nokindnoname" }, { "KIND_MISSING", "zero" },
+        { "PLACE_MISSING", "noplace" }, { "PLACE_UNKNOWN", "oddplace" }, { "PLACE_ASSUMED", "assumed" }, { "TAX_TYPE", "igst" }, { "TAX_TYPE", "cgst" }, { "TAX_TYPE", "both" }, { "TAX_TYPE", "unequal" }, { "TAX_NOT_EXPECTED", "lut" }, { "TAX_NOT_EXPECTED", "exemptwithtax" }, { "RATE_UNKNOWN", "zerowithtax" }, { "TAX_MISSING", "notax" }, { "KIND_MISSING", "nokind" }, { "KIND_MISSING", "nokindnoname" }, { "KIND_MISSING", "zero" },
         { "RATE_UNKNOWN", "norate" }, { "RATE_NEEDED", "rcmrate" }, { "RATE_WRONG", "oddrate" }, { "RATE_OLD", "oldrate" }, { "TAX_MISMATCH", "mismatch" }, { "SIGN", "minus" }, { "SIGN_MIXED", "mixedsign" }, { "DOC_MIXED", "mixed" }, { "VALUE_MISMATCH", "value" }, { "ROW_TWICE", "twice" },
         { "HSN_MISSING", "nohsn" }, { "HSN_MISSING_SMALL", "nohsnsmall" }, { "HSN_INVALID", "badhsn" }, { "UNIT_UNKNOWN", "unit" }, { "UNIT_MISSING", "nounit" }, { "OPERATOR", "operator" }, { "OPERATOR", "badoperator" }, { "EXPORT_DETAILS", "export" }, { "NOTE_ORIGINAL", "note" }, { "GSTIN_KNOWN", "known" },
     };
@@ -202,7 +213,7 @@ public class SalesCheckTests
             "nonumber" => [L(l => l.Number = "")], "badnumber" => [L(l => l.Number = "A#1")], "longnumber" => [L(l => l.Number = "INVOICE/2026-27/1")], "nodate" => [L(l => l.Date = null)], "after" => [L(l => l.Date = D(2026, 11, 1))], "late" => [L(l => l.Date = D(2025, 3, 31))], "early" => [L(l => l.Date = D(2026, 9, 30))],
             "noplace" => [L(l => { l.PlaceOfSupply = ""; l.Igst = 180; }, "")], "oddplace" => [L(l => { l.PlaceOfSupply = "Bangalore"; l.Cgst = l.Sgst = 90; }, "")], "assumed" => [L(l => { l.PlaceOfSupply = ""; l.Kind = TaxKind.NilRated; l.Rate = 0; }, "", rate: 0)],
             "igst" => [L(l => l.Igst = 180)], "cgst" => [L(l => l.Cgst = l.Sgst = 90, Sales.Far)], "both" => [L(l => { l.Igst = 90; l.Cgst = l.Sgst = 45; })], "unequal" => [L(l => { l.Cgst = 100; l.Sgst = 80; })], "lut" => [L(l => { l.Supply = SupplyKind.SezWithoutPayment; l.Igst = 180; }, Sales.Zone)],
-            "notax" => [L(l => { l.Cgst = 0.001m; l.Sgst = -0.001m; })], "nokind" => [L(l => l.Kind = TaxKind.NotGiven, rate: 0)], "nokindnoname" => [L(l => { l.Kind = TaxKind.NotGiven; l.Item = ""; }, rate: 0)], "zero" => [L(_ => { }, rate: 0)],
+            "notax" => [L(l => { l.Cgst = 0.001m; l.Sgst = -0.001m; })], "nokind" => [L(l => l.Kind = TaxKind.NotGiven, rate: 0)], "nokindnoname" => [L(l => { l.Kind = TaxKind.NotGiven; l.Item = ""; }, rate: 0)], "zero" => [L(_ => { }, rate: 0)], "exemptwithtax" => [L(l => { l.Kind = TaxKind.Exempt; l.Cgst = l.Sgst = 90; })], "zerowithtax" => [L(l => l.Cgst = l.Sgst = 90, rate: 0)],
             "norate" => [L(l => l.Cgst = l.Sgst = 24, rate: null)], "rcmrate" => [L(l => l.ReverseCharge = true, rate: 0)], "oddrate" => [L(_ => { }, rate: 17)], "oldrate" => [L(_ => { }, rate: 12)], "mismatch" => [L(l => l.Cgst = l.Sgst = 100)],
             "minus" => [L(_ => { }, value: -1000)], "mixedsign" => [L(_ => { }), L(l => l.Item = "Discount", value: -100, rate: 5)], "mixed" => [L(_ => { }), L(l => { l.PlaceOfSupply = "27"; l.Cgst = l.Sgst = 90; l.Item = "Nuts"; })], "value" => [L(l => l.Value = 1200)], "twice" => [L(_ => { }), L(_ => { })],
             "nohsn" => [L(l => l.Hsn = "")], "nohsnsmall" => [L(l => l.Hsn = "", "")], "badhsn" => [L(l => l.Hsn = "731")], "unit" => [L(l => l.Unit = "lots")], "nounit" => [L(l => l.Unit = "")],
@@ -238,8 +249,8 @@ public class SalesCheckTests
     [Fact]
     public void A_number_of_an_earlier_return_is_found()
     {
-        var before = new[] { ((SaleDoc.Invoice, "A/1"), new ReportedDoc("GSTR-1 of Sep 2026", "k", D(2026, 9, 30), 118)) }.ToLookup(x => x.Item1, x => x.Item2);
-        SalesFinding Run(decimal v) => SalesChecks.Run(new() { Work = Sales.Work(Sales.Setup(), Sales.Line("a/1", Sales.Near, v)), Today = D(2026, 11, 5), Reported = before }).Single();
+        var before = new[] { ((SaleDoc.Invoice, 2026, "A/1"), new ReportedDoc("GSTR-1 of Sep 2026", "k", D(2026, 9, 30), 118)), ((SaleDoc.Invoice, 2025, "A/7"), new("GSTR-1 of Jan 2026", "k", D(2026, 1, 5), 118)) }.ToLookup(x => x.Item1, x => x.Item2);
+        SalesFinding Run(decimal v) => SalesChecks.Run(new() { Work = Sales.Work(Sales.Setup(), Sales.Line("a/1", Sales.Near, v), Sales.Line("A/7", Sales.Near, v)), Today = D(2026, 11, 5), Reported = before }).Single(f => f.Code != "NUMBER_GAP");
         Assert.Contains("Leave this one out.", Run(100).Reason); Assert.Contains("as an amendment", Run(200).Reason); Assert.Equal("ALREADY_REPORTED", Run(100).Code);
     }
 
@@ -255,6 +266,13 @@ public class SalesCheckTests
 public class SeriesTests
 {
     private static List<NumberSeries> Find(string[] used, string[]? cancelled = null, bool gaps = true) => Series.Find(used.Select(n => (SaleDoc.Invoice, n)), (cancelled ?? []).Select(n => (SaleDoc.Invoice, n)), gaps);
+
+    [Fact]
+    public void A_number_of_another_month_is_not_missing()
+    {
+        var r = SalesChecks.Issued(new() { Work = Sales.Work(Sales.Setup(), Sales.Line("A/1", Sales.Near, 1), Sales.Line("A/2", Sales.Near, 1, also: l => l.Date = D(2026, 9, 30)), Sales.Line("A/4", Sales.Near, 1), Sales.Line("A/5", Sales.Near, 1, also: l => l.Date = D(2026, 9, 30))), Today = D(2026, 11, 5) }).Single();
+        Assert.Equal(new IssuedRow(1, "A/1", "A/4", 4, 1), r.Row); Assert.Equal(["A/3"], r.Missing);
+    }
 
     [Fact]
     public void Numbers_become_series()
@@ -295,7 +313,10 @@ public class SalesCompareTests
         var w = SalesWork.Build(mine, S, new(), [new(mine[6].SourceKey, SalesFixField.LeaveOut, "900/162", "Yes")]); var other = SalesDoc.Of(books); var rows = SalesCompare.Run(SalesCompare.All(w), other);
         Assert.Equal([(CompareKind.Same, "A/1"), (CompareKind.Differs, "A/2"), (CompareKind.Differs, "INV-003"), (CompareKind.Differs, "X"), (CompareKind.OnlyHere, "A/5"), (CompareKind.OnlyHere, "A/9"), (CompareKind.OnlyThere, "A/6")], rows.Select(r => (r.Kind, r.Any.First.Number)));
         Assert.Contains("Taxable value: 200.00 here, 250.00 there, difference -50.00.", rows[1].Reason); Assert.Contains("written as INV-003 here and as INV/3", rows[2].Reason); Assert.Contains("X here and Y there", rows[3].Reason);
-        var f = SalesCompare.WithBooks(w, other, rows); Assert.Equal(["BOOKS_DIFFER", "BOOKS_DIFFER", "BOOKS_DIFFER", "BOOKS_MISSING", "BOOKS_ONLY", "BOOKS_TOTAL"], f.Select(x => x.Code)); Assert.Contains("50.00 here, 70.00 in the books", f[^1].Reason); // the one left out raises no question
+        var why = SalesCompare.Variance(w, SalesCompare.All(w), other, rows);
+        Assert.Equal([("In the return, but not in the books", 1, 500m), ("In the books, but not in the return", 1, -600m), ("In both, with other details or amounts", 3, -50m), ("Sales without a number", 0, -20m)], why.Select(x => (x.Name, x.Count, x.Difference.Taxable)));
+        Assert.Equal(w.Docs.Aggregate(new SaleSum(), (a, d) => a + d.Sum) - other.Aggregate(new SaleSum(), (a, d) => a + d.Sum), why.Aggregate(new SaleSum(), (a, x) => a + x.Difference));
+        var f = SalesCompare.WithBooks(w, SalesCompare.All(w), other, rows); Assert.Equal(["BOOKS_DIFFER", "BOOKS_DIFFER", "BOOKS_DIFFER", "BOOKS_MISSING", "BOOKS_ONLY", "BOOKS_TOTAL"], f.Select(x => x.Code)); Assert.Contains("50.00 here, 70.00 in the books", f[^1].Reason); // the one left out raises no question
     }
 
     [Fact]

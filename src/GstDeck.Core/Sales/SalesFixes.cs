@@ -75,9 +75,10 @@ public static class SalesFixes
         var list = fixes.ToList(); var res = new List<(SalesFix, List<SaleLine>)>();
         if (list.Count == 0) return res;
         var wanted = list.Select(f => f.DocKey).ToHashSet();
-        var docs = raw.Where(l => wanted.Contains(l.SourceKey)).GroupBy(l => l.SourceKey).ToDictionary(g => g.Key, g => g.ToList());
+        // A document that is filed can be in the file again with other amounts. Both keep their own amounts.
+        var docs = raw.Where(l => wanted.Contains(l.SourceKey)).GroupBy(l => (l.SourceKey, l.Reported)).Select(g => g.ToList()).ToLookup(g => g[0].SourceKey);
         foreach (var f in list)
-            if (docs.GetValueOrDefault(f.DocKey) is { } doc && doc.Where(l => Get(doc, l, f.Field) == f.From).ToList() is { Count: > 0 } hit) res.Add((f, hit)); else loose.Add(f);
+            if (docs[f.DocKey].SelectMany(doc => doc.Where(l => Get(doc, l, f.Field) == f.From)).ToList() is { Count: > 0 } hit) res.Add((f, hit)); else loose.Add(f);
         return res;
     }
 
@@ -96,7 +97,8 @@ public static class SalesFixes
             case SalesFixField.ReverseCharge: l.ReverseCharge = to == Yes; break;
             case SalesFixField.EcomGstin: l.EcomGstin = to; break;
             case SalesFixField.Rate: l.Rate = decimal.Parse(to, CultureInfo.InvariantCulture); break;
-            case SalesFixField.Kind: l.Kind = Enum.Parse<TaxKind>(to); break;
+            // An invoice can also have rows with tax. They stay as they are.
+            case SalesFixField.Kind: if (to == nameof(TaxKind.Taxable) || l.Igst + l.Cgst + l.Sgst == 0) l.Kind = Enum.Parse<TaxKind>(to); break;
             case SalesFixField.OriginalLarge: l.OriginalLarge = to == Yes; break;
             case SalesFixField.PortCode: l.PortCode = to; break;
             case SalesFixField.ShippingBillNo: l.ShippingBillNo = to; break;

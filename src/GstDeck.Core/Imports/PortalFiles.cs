@@ -21,23 +21,31 @@ public static class PortalFiles
 {
     public static PortalImport Read(Stream s, string fileName, PortalSource expected)
     {
-        var ext = Path.GetExtension(fileName).ToLowerInvariant();
-        if (ext != ".zip") return One(s, fileName, expected);
         PortalImport? all = null;
-        try
+        foreach (var (name, content) in Unpack(s, fileName, ".json", ".xlsx", ".xls")) all = Join(all, One(content, name, expected));
+        return all!;
+    }
+
+    /// <summary>The file itself, or the files inside a zip that have one of these endings. At least one.</summary>
+    public static IEnumerable<(string Name, Stream Content)> Unpack(Stream s, string fileName, params string[] endings)
+    {
+        if (!Path.GetExtension(fileName).Equals(".zip", StringComparison.OrdinalIgnoreCase)) { yield return (fileName, s); yield break; }
+        ZipArchive zip;
+        try { zip = new ZipArchive(s, ZipArchiveMode.Read, leaveOpen: true); } catch (InvalidDataException) { throw Damaged(); }
+        using (zip)
         {
-            using var zip = new ZipArchive(s, ZipArchiveMode.Read, leaveOpen: true);
-            foreach (var e in zip.Entries.Where(e => Path.GetExtension(e.Name).ToLowerInvariant() is ".json" or ".xlsx" or ".xls").OrderBy(e => e.FullName, StringComparer.Ordinal))
+            var inside = zip.Entries.Where(e => endings.Contains(Path.GetExtension(e.Name).ToLowerInvariant())).OrderBy(e => e.FullName, StringComparer.Ordinal).ToList();
+            if (inside.Count == 0) throw new ImportException("The zip file has no JSON or Excel file inside.");
+            foreach (var e in inside)
             {
                 if (e.Length > 1L << 30) throw new ImportException($"{e.Name} inside the zip is over 1 GB.");
                 using var ms = new MemoryStream();
-                using (var es = e.Open()) es.CopyTo(ms);
+                try { using var es = e.Open(); es.CopyTo(ms); } catch (InvalidDataException) { throw Damaged(); }
                 ms.Position = 0;
-                all = Join(all, One(ms, e.Name, expected));
+                yield return (e.Name, ms);
             }
         }
-        catch (InvalidDataException) { throw new ImportException("The zip file is damaged. Download it from the portal again."); }
-        return all ?? throw new ImportException("The zip file has no JSON or Excel file inside.");
+        static ImportException Damaged() => new("The zip file is damaged. Download it from the portal again.");
     }
 
     private static PortalImport Join(PortalImport? a, PortalImport b)

@@ -29,7 +29,7 @@ public static class SalesCodes
     {
         "GSTIN_INVALID" or "GSTIN_OWN" or "GSTIN_KNOWN" => [SalesFixField.BuyerGstin], "GSTIN_NEEDED" => [SalesFixField.BuyerGstin, SalesFixField.Supply, SalesFixField.ReverseCharge], "NUMBER_MISSING" or "NUMBER_BAD" => [SalesFixField.Number],
         "NUMBER_TWICE" or "NUMBER_TWICE_SMALL" => [SalesFixField.Number, SalesFixField.BuyerGstin, SalesFixField.Date], "DATE_MISSING" or "DATE_AFTER" or "TOO_LATE" or "LATE_DOC" => [SalesFixField.Date], "PLACE_MISSING" => [SalesFixField.PlaceOfSupply],
-        "TAX_TYPE" => [SalesFixField.PlaceOfSupply, SalesFixField.TaxType, SalesFixField.Supply], "TAX_MISSING" => [SalesFixField.ReverseCharge, SalesFixField.Supply, SalesFixField.Kind], "TAX_NOT_EXPECTED" => [SalesFixField.Supply], "KIND_MISSING" => [SalesFixField.Kind, SalesFixField.Supply, SalesFixField.ReverseCharge],
+        "TAX_TYPE" => [SalesFixField.PlaceOfSupply, SalesFixField.TaxType, SalesFixField.Supply], "TAX_MISSING" => [SalesFixField.ReverseCharge, SalesFixField.Supply, SalesFixField.Kind], "TAX_NOT_EXPECTED" => [SalesFixField.Kind, SalesFixField.Supply], "KIND_MISSING" => [SalesFixField.Kind, SalesFixField.Supply, SalesFixField.ReverseCharge],
         "RATE_NEEDED" => [SalesFixField.Rate, SalesFixField.ReverseCharge], "RATE_UNKNOWN" or "RATE_WRONG" or "TAX_MISMATCH" => [SalesFixField.Rate], "SIGN" => [SalesFixField.DocType], "DOC_MIXED" => [SalesFixField.PlaceOfSupply, SalesFixField.Supply, SalesFixField.ReverseCharge],
         "OPERATOR" => [SalesFixField.EcomGstin, SalesFixField.Supply], "NOTE_ORIGINAL" => [SalesFixField.OriginalLarge], "EXPORT_DETAILS" => [SalesFixField.PortCode, SalesFixField.ShippingBillNo, SalesFixField.ShippingBillDate],
         "EINV_DIFFERS" => [SalesFixField.BuyerGstin, SalesFixField.Date, SalesFixField.PlaceOfSupply, SalesFixField.Supply], _ => [],
@@ -53,8 +53,8 @@ public sealed class SalesCheckInput
     public IReadOnlyList<IncomeUsage> Income { get; init; } = [];
     /// <summary>Tax accounts that nobody has explained, with their amounts.</summary>
     public IReadOnlyList<(string Name, decimal Amount)> UnclearAccounts { get; init; } = [];
-    /// <summary>Documents of the same year in returns that are filed, by type and number in capitals.</summary>
-    public ILookup<(SaleDoc Doc, string Number), ReportedDoc>? Reported { get; init; }
+    /// <summary>Documents in returns that are filed, by type, financial year and number in capitals.</summary>
+    public ILookup<(SaleDoc Doc, int Year, string Number), ReportedDoc>? Reported { get; init; }
 }
 
 /// <summary>Checks on the sales working. A stop would be refused by the portal or give a wrong return. Everything else is a question.</summary>
@@ -105,7 +105,7 @@ public static partial class SalesChecks
                 else if (NumberProblem(l.Number, maxNumber) is { } p) Add("NUMBER_BAD", "Document number is not allowed", p);
                 if (l.Date is null) Add("DATE_MISSING", "Document date is missing", "The portal needs the date of each listed document.");
             }
-            if (l.Number.Length > 0 && input.Reported?[(l.Doc, l.Number.ToUpperInvariant())].FirstOrDefault() is { } before)
+            if (l.Number.Length > 0 && input.Reported?[(l.Doc, Fy.StartYear(l.Date ?? s.Month), l.Number.ToUpperInvariant())].FirstOrDefault() is { } before)
                 Add("ALREADY_REPORTED", "This number is already reported", $"{before.Return} has {doc} {l.Number} of {before.Date:dd-MM-yyyy} for {Money.Show(before.Value)}. A number can be used once in a year. {(Math.Abs(before.Value) == Math.Abs(d.Value) ? "Leave this one out." : "If the earlier one was wrong, correct it on the portal as an amendment, and leave this one out.")}", before.Return);
             if (l.Date is { } on)
             {
@@ -129,6 +129,8 @@ public static partial class SalesChecks
             else if (inter && cgst + sgst != 0) Add("TAX_TYPE", "CGST/SGST charged on a sale that needs IGST", l.IsExport || l.IsSez ? $"{SaleWords.Label(l.Supply)}: such sales always carry IGST." : $"The place of supply is {States.Name(place)}{(l.PlaceWorkedOut ? ", taken from the buyer's details" : "")}, and the client is in {States.Name(s.Home)}. The portal takes only IGST for it.");
             else if (!inter && igst != 0) Add("TAX_TYPE", "IGST charged on a sale within the state", $"The place of supply is {States.Name(place)}{(l.PlaceWorkedOut ? ", taken from the buyer's details" : "")}, the client's own state. The portal takes only CGST and SGST for it.");
             else if (Math.Abs(cgst - sgst) > HalfTolerance) Add("TAX_TYPE", "CGST and SGST are not equal", $"CGST {Money.Show(cgst)}, SGST {Money.Show(sgst)}.");
+            // The return shows only the value of an exempt sale, so its tax would be lost.
+            if (d.Lines.Where(x => x.NoTaxKind && x.Igst + x.Cgst + x.Sgst != 0).ToList() is { Count: > 0 } odd) Add("TAX_NOT_EXPECTED", $"Tax was charged on a sale marked as {SaleWords.Label(odd[0].Kind).ToLowerInvariant()}", $"{Money.Show(odd.Sum(x => x.Taxable))} has tax of {Money.Show(odd.Sum(x => x.Igst + x.Cgst + x.Sgst))}. Tax that was charged has to be reported and paid. Mark the sale as taxable, or correct the invoice in the books.", part: odd[0].Kind.ToString());
             if (l.EcomGstin.Length > 0 && Gstin.Problem(l.EcomGstin) is { } badEco) Add("OPERATOR", "E-commerce operator's GSTIN is not valid", $"{l.EcomGstin}: {badEco}.");
             else if (l.EcomGstin.Length == 0 && l.Supply == SupplyKind.OperatorPays) Add("OPERATOR", "E-commerce operator's GSTIN is missing", "Sales on which the operator pays the tax are reported by operator.");
 
@@ -143,6 +145,7 @@ public static partial class SalesChecks
                 var sum = SaleSum.Of(g); var gst = sum.Igst + sum.Cgst + sum.Sgst; var part = Money.Key(g.Key);
                 if (l.ReverseCharge && g.Key is null or 0 && sum.Taxable != 0) { Add("RATE_NEEDED", "GST rate is missing", $"The buyer pays the tax on {Money.Show(sum.Taxable)}, but the return still shows the rate and the tax.", part: part); continue; }
                 if (g.Key is not { } rate) { if (gst != 0) Add("RATE_UNKNOWN", "The tax does not give a GST rate", $"Tax of {Money.Show(gst)} on {Money.Show(sum.Taxable)} is {(sum.Taxable == 0 ? "tax without a value" : $"{Math.Abs(gst * 100 / sum.Taxable):0.##}%, and there is no such rate")}. The document may hold several rates, or a charge without tax."); continue; }
+                if (rate == 0 && gst != 0) { Add("RATE_UNKNOWN", "Tax was charged, but the rate is 0%", $"Tax of {Money.Show(gst)} on {Money.Show(sum.Taxable)}{(sum.Taxable == 0 ? "" : $" is {Math.Abs(gst * 100 / sum.Taxable):0.##}%")}. The return needs the rate that was charged.", part: part); continue; }
                 if (!rates.Usual.Contains(rate) && !rates.Check.Contains(rate)) Add("RATE_WRONG", $"{rate:0.##}% is not a GST rate", "The portal does not have this rate for the date of the document.", part: part);
                 else if (!rates.Usual.Contains(rate)) Ask("RATE_OLD", part, $"{rate:0.##}% is no longer a usual rate", (n, a) => $"{Count(n)} with sales of {Money.Show(a)}. The rate ended for most goods and services{(s.Rules.RateEnded(rate, day) is { } end ? $" on {end:d MMMM yyyy}" : "")}. A few still have it.", d, sum.Taxable, true);
                 if (gst != 0 && Math.Abs(Math.Abs(gst) - Math.Abs(sum.Taxable * rate / 100)) > Math.Max(1, 0.02m * g.Count())) Add("TAX_MISMATCH", "Tax does not agree with the rate", $"{rate:0.##}% of {Money.Show(sum.Taxable)} is {Money.Show(Money.Round(sum.Taxable * rate / 100))}, but the tax is {Money.Show(gst)}.", part: part);
@@ -213,10 +216,10 @@ public static partial class SalesChecks
     public static List<NumberSeries> Issued(SalesCheckInput input)
     {
         var (w, s) = (input.Work, input.Work.Setup);
-        var used = w.Docs.Concat(w.LeftOut).Concat(w.Reported).Select(d => d.First).Where(l => l.Number.Length > 0 && l.Doc != SaleDoc.AdvanceAdjusted && (l.Date is null || l.Date >= s.Start && l.Date <= s.End)).Select(l => (l.Doc, l.Number)).ToList();
+        var all = w.Docs.Concat(w.LeftOut).Concat(w.Reported).Select(d => d.First).Where(l => l.Number.Length > 0 && l.Doc != SaleDoc.AdvanceAdjusted).ToLookup(l => l.Date is null || l.Date >= s.Start && l.Date <= s.End, l => (l.Doc, l.Number));
         var cancelled = input.Cancelled.Select(c => (c.Doc, Number: c.Number.ToUpperInvariant())).ToHashSet();
         // A sale that was left out because it is cancelled counts as cancelled.
         var gone = w.LeftOut.Select(d => (d.First.Doc, Number: d.First.Number.ToUpperInvariant())).Where(cancelled.Contains).ToHashSet();
-        return Series.Find(used.Where(u => !gone.Contains((u.Doc, u.Number.ToUpperInvariant()))), input.Cancelled, !Unnumbered(w));
+        return Series.Find(all[true].Where(u => !gone.Contains((u.Doc, u.Number.ToUpperInvariant()))), input.Cancelled, !Unnumbered(w), all[false]);
     }
 }

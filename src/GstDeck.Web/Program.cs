@@ -24,7 +24,7 @@ services.AddCascadingAuthenticationState();
 services.AddSingleton(paths);
 // To use SQL Server, change this line, add that provider's migrations and a backup service for it.
 services.AddDbContextFactory<AppDb>(o => o.UseSqlite($"Data Source={paths.Database}"));
-services.AddSingleton<SettingsService>().AddSingleton<RuleService>().AddSingleton<ClientService>().AddSingleton<ClientLocks>().AddSingleton<ReconService>().AddSingleton<ImportService>()
+services.AddSingleton<SettingsService>().AddSingleton<RuleService>().AddSingleton<ClientService>().AddSingleton<ClientLocks>().AddSingleton<ReconService>().AddSingleton<ImportService>().AddSingleton<SalesService>()
     .AddSingleton<WorkService>().AddSingleton<Board>().AddSingleton<ExportService>().AddSingleton<UserService>().AddSingleton<IBackupService, SqliteBackupService>()
     // Each filing route plugs in here, one line for each file it can make: .AddSingleton<IReturnFileMaker, TheNewMaker>(). The GSTR-1 ones come with the sales stage.
     .AddSingleton<ReturnFiles>();

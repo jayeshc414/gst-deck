@@ -145,7 +145,7 @@ public static class Gstr1
 
     private static List<HsnRow> Codes(IEnumerable<(SaleLine Line, SalesTable Table, SaleSum Sum)> rows) => rows.Where(x => x.Line.Hsn.Length > 0)
         .GroupBy(x => (x.Line.Hsn, Unit: x.Line.Unit.Length > 0 ? x.Line.Unit : Hsn.IsService(x.Line.Hsn) ? Unit.None : Unit.Other, Rate: x.Line.Rate ?? 0)).OrderBy(g => g.Key)
-        .Select(g => new HsnRow(g.Key.Hsn, g.Select(x => x.Line.Item).Distinct().Take(2).ToList() is [var one] ? one : "", g.Key.Unit, g.Sum(x => x.Line.Quantity), g.Key.Rate, Add(g))).ToList();
+        .Select(g => new HsnRow(g.Key.Hsn, g.Select(x => x.Line.Item).Distinct().Take(2).ToList() is [var one] ? one : "", g.Key.Unit, Money.Round(g.Sum(x => x.Line.Quantity)), g.Key.Rate, Add(g))).ToList();
 
     private static SaleSum Add(IEnumerable<(SaleLine Line, SalesTable Table, SaleSum Sum)> rows) => rows.Aggregate(new SaleSum(), (a, x) => a + x.Sum);
 }

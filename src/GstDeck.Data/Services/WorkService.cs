@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using GstDeck.Core;
 using GstDeck.Core.Checks;
+using GstDeck.Core.Sales;
 using Microsoft.EntityFrameworkCore;
 
 namespace GstDeck.Data.Services;
@@ -20,7 +21,7 @@ public sealed class ClientLocks
 }
 
 /// <summary>The workspace of one client and period: opening it, decisions, review and filing dates.</summary>
-public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleService rules, SettingsService settings, ClientLocks locks)
+public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleService rules, SettingsService settings, ClientLocks locks, SalesService sales)
 {
     [GeneratedRegex("^[A-Z]{2}[0-9A-Z]{13}$")] private static partial Regex ArnRx();
     [GeneratedRegex("^[0-9A-Z]{10,25}$")] private static partial Regex ChallanRx();
@@ -229,7 +230,9 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
 
     // ---- filing ----------------------------------------------------------
     /// <summary>Records what a person filed on the portal. The app itself never files.</summary>
-    public async Task RecordFilingAsync(int clientId, ReturnType ret, DateOnly month, DateOnly filedOn, string arn, Actor who)
+    /// <param name="portal">For GSTR-1 and IFF: the tax that the portal shows. Needed when the return was approved here.</param>
+    /// <param name="note">Why the portal's totals are not the approved ones.</param>
+    public async Task RecordFilingAsync(int clientId, ReturnType ret, DateOnly month, DateOnly filedOn, string arn, Actor who, SaleSum? portal = null, string note = "")
     {
         who.Need(who.CanWork || who.CanReview, "record a filing");
         month = new DateOnly(month.Year, month.Month, 1);
@@ -239,15 +242,18 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         if (filedOn > Clock.Today) throw new UserException("The filing date is in the future.");
         if (filedOn < month) throw new UserException("The filing date is before the return's month.");
         await using var db = await dbf.CreateDbContextAsync();
+        using var _ = await locks.TakeAsync(clientId);
+        await using var tx = await db.Database.BeginTransactionAsync();
         if (await db.Filings.AnyAsync(f => f.Arn == arn && !(f.ClientId == clientId && f.Return == ret && f.Month == month))) throw new UserException("This number is already recorded for another return.");
         var f = await db.Filings.FirstOrDefaultAsync(f => f.ClientId == clientId && f.Return == ret && f.Month == month);
         var old = f is null ? "" : $" (was {f.FiledOn:dd-MM-yyyy}, {f.Arn})";
         if (f is null) db.Filings.Add(f = new Filing { ClientId = clientId, Return = ret, Month = month });
         (f.FiledOn, f.Arn, f.EnteredBy, f.EnteredAt) = (filedOn, arn, who.Name, DateTime.UtcNow);
         var ws = (await db.Workspaces.Where(w => w.ClientId == clientId && w.Start <= month && w.Start > month.AddMonths(-3)).ToListAsync()).FirstOrDefault(w => w.Period.Contains(month));
-        var early = ret == ReturnType.Gstr3b && ws?.Stage != Stage.Reviewed ? ". The purchase work was not reviewed at that time" : "";
-        db.Log(who, "Filing recorded", $"{Board.Name(ret)} for {month:MMM yyyy}, filed {filedOn:dd-MM-yyyy}, {arn}{old}{early}", clientId, ws?.Id);
+        var state = ret == ReturnType.Gstr3b && ws?.Stage != Stage.Reviewed ? ". The purchase work was not reviewed at that time" : ret is ReturnType.Gstr1 or ReturnType.Iff ? await sales.RecordAsync(db, f, portal, note, who) : "";
+        db.Log(who, "Filing recorded", $"{Board.Name(ret)} for {month:MMM yyyy}, filed {filedOn:dd-MM-yyyy}, {arn}{old}{state}", clientId, ws?.Id);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     public async Task RemoveFilingAsync(int filingId, string reason, Actor who)
@@ -255,10 +261,14 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         who.Need(who.CanReview, "remove a filing record");
         if (string.IsNullOrWhiteSpace(reason)) throw new UserException("Write the reason.");
         await using var db = await dbf.CreateDbContextAsync();
-        var f = await db.Filings.FindAsync(filingId) ?? throw new UserException("This record no longer exists.");
-        db.Filings.Remove(f);
+        var f = await db.Filings.AsNoTracking().FirstOrDefaultAsync(f => f.Id == filingId) ?? throw new UserException("This record no longer exists.");
+        using var _ = await locks.TakeAsync(f.ClientId);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Filings.Where(x => x.Id == filingId).ExecuteDeleteAsync();
+        if (f.Return is ReturnType.Gstr1 or ReturnType.Iff) await sales.UnrecordAsync(db, f, who);
         db.Log(who, "Filing record removed", $"{Board.Name(f.Return)} for {f.Month:MMM yyyy}, {f.Arn}: {reason.Trim()}", f.ClientId);
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
     }
 
     public async Task<List<FindingRow>> FindingsAsync(int id)

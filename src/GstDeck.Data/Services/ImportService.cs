@@ -38,6 +38,7 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
     public static readonly IReadOnlyDictionary<FileKind, string[]> Extensions = new Dictionary<FileKind, string[]>
     {
         [FileKind.PurchaseSheet] = [".xlsx", ".xls", ".csv"], [FileKind.TallyXml] = [".xml"], [FileKind.Ims] = [".json", ".xlsx", ".xls", ".zip"], [FileKind.Gstr2b] = [".json", ".xlsx", ".xls", ".zip"],
+        [FileKind.SalesSheet] = [".xlsx", ".xls", ".csv"], [FileKind.SalesTally] = [".xml"], [FileKind.BooksTally] = [".xml"], [FileKind.EInvoices] = [".xlsx", ".xls", ".zip"],
     };
     private static bool IsBooks(FileKind k) => k is FileKind.PurchaseSheet or FileKind.TallyXml;
 
@@ -50,8 +51,9 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
         if (!Extensions[kind].Contains(ext)) throw new UserException($"\"{name}\" is not the right type. Choose a {string.Join(", ", Extensions[kind])} file.");
         await using var db = await dbf.CreateDbContextAsync(ct);
         var w = await db.Workspaces.Include(x => x.Client).FirstOrDefaultAsync(x => x.Id == workspaceId, ct) ?? throw new UserException("This period no longer exists.");
-        WorkService.NeedOpen(w);
-        var ret = IsBooks(kind) ? ReturnType.Gstr3b : ReturnType.Gstr2b;
+        var sales = SalesService.IsSales(kind);
+        if (sales) SalesService.NeedOpen(await db.SalesReturns.AsNoTracking().Include(r => r.Workspace).FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.Return == ReturnType.Gstr1, ct)); else WorkService.NeedOpen(w);
+        var ret = sales ? ReturnType.Gstr1 : IsBooks(kind) ? ReturnType.Gstr3b : ReturnType.Gstr2b;
         var tmp = Path.Combine(paths.Temp, Guid.NewGuid() + ".upload");
         try
         {
@@ -70,8 +72,9 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
             File.Move(tmp, to);
             var row = new StoredFile { WorkspaceId = workspaceId, Kind = kind, Return = ret, OriginalName = name, Path = rel, Size = size, Sha256 = hash, UploadedBy = who.Name, UploadedAt = DateTime.UtcNow };
             db.Files.Add(row);
-            w.DataReceivedOn ??= Clock.Today;
-            if (w.Stage == Stage.NotStarted) w.Stage = Stage.DataReceived;
+            using var _ = await locks.TakeAsync(w.ClientId, ct);
+            if (sales) { var r = await SalesService.Gstr1Async(db, w, ct); r.DataReceivedOn ??= Clock.Today; if (r.Stage == Stage.NotStarted) r.Stage = Stage.DataReceived; }
+            else { w.DataReceivedOn ??= Clock.Today; if (w.Stage == Stage.NotStarted) w.Stage = Stage.DataReceived; }
             db.Log(who, "File uploaded", $"{name}, {size:N0} bytes, SHA-256 {hash[..16]}…", w.ClientId, workspaceId);
             await db.SaveChangesAsync(ct);
             return row;
@@ -83,13 +86,14 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
 
     public async Task<StoredFile?> FileAsync(int id) { await using var db = await dbf.CreateDbContextAsync(); return await db.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id); }
     public async Task<List<StoredFile>> FilesAsync(int workspaceId) { await using var db = await dbf.CreateDbContextAsync(); return await db.Files.AsNoTracking().Where(f => f.WorkspaceId == workspaceId).OrderByDescending(f => f.Id).ToListAsync(); }
+    /// <summary>What was imported for the purchase work. Sales have their own list.</summary>
     public async Task<List<ImportBatch>> CurrentAsync(int workspaceId)
     {
         await using var db = await dbf.CreateDbContextAsync();
-        return await db.Batches.AsNoTracking().Include(b => b.File).Where(b => b.WorkspaceId == workspaceId && b.IsCurrent).OrderBy(b => b.Id).ToListAsync();
+        return await db.Batches.AsNoTracking().Include(b => b.File).Where(b => b.WorkspaceId == workspaceId && b.IsCurrent && b.Month == null).OrderBy(b => b.Id).ToListAsync();
     }
 
-    private static T Friendly<T>(Func<T> f) { try { return f(); } catch (ImportException e) { throw new UserException(e.Message); } }
+    internal static T Friendly<T>(Func<T> f) { try { return f(); } catch (ImportException e) { throw new UserException(e.Message); } }
 
     // ---- Excel and CSV ---------------------------------------------------
     public async Task<(List<Sheet> Sheets, ColumnMapping Suggested, bool FromSaved)> PreviewSheetAsync(int fileId)
@@ -150,29 +154,48 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
     public async Task ClassifyAsync(int workspaceId, IReadOnlyDictionary<string, (LedgerUse Use, TaxHead? Head, decimal? Rate)> answers, Actor who, CancellationToken ct = default)
     {
         who.Need(who.CanWork, "classify ledgers");
-        var fileIds = new List<int>();
-        await using (var db = await dbf.CreateDbContextAsync(ct))
+        var (ids, mixed) = await TallyFilesAsync(workspaceId, needOpen: true, ct);
+        if (mixed) throw new UserException("This period has both an Excel and a Tally import. Import the Tally file again as a replacement, then classify.");
+        await SaveLedgersAsync(workspaceId, answers, who, ct);
+        for (var i = 0; i < ids.Count; i++) await ImportTallyAsync(ids[i], add: i > 0, who, ct: ct);
+    }
+
+    /// <summary>Keeps what a person said about ledgers, for all periods of the client.</summary>
+    internal async Task SaveLedgersAsync(int workspaceId, IReadOnlyDictionary<string, (LedgerUse Use, TaxHead? Head, decimal? Rate)> answers, Actor who, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var w = await db.Workspaces.SingleAsync(x => x.Id == workspaceId, ct);
+        var known = await db.LedgerMaps.Where(l => l.ClientId == w.ClientId).ToDictionaryAsync(l => l.Ledger, ct);
+        foreach (var (ledger, a) in answers)
         {
-            var w = await db.Workspaces.SingleAsync(x => x.Id == workspaceId, ct);
-            WorkService.NeedOpen(w);
-            var known = await db.LedgerMaps.Where(l => l.ClientId == w.ClientId).ToDictionaryAsync(l => l.Ledger, ct);
-            foreach (var (ledger, a) in answers)
-            {
-                known.TryGetValue(ledger, out var m);
-                if (a.Use == LedgerUse.Unclassified) { if (m is not null) { db.LedgerMaps.Remove(m); db.Log(who, "Ledger answer removed", ledger, w.ClientId, w.Id); } continue; }
-                var input = a.Use is LedgerUse.Input or LedgerUse.Both or LedgerUse.ReverseCharge or LedgerUse.Import;
-                var head = a.Head ?? LedgerRules.HeadOf(ledger);
-                if (input && head is null) throw new UserException($"Say if \"{ledger}\" is CGST, SGST, IGST or cess.");
-                if (a.Rate is < 0 or > 100) throw new UserException($"The rate for \"{ledger}\" is not valid.");
-                if (m is null) db.LedgerMaps.Add(m = new LedgerMap { ClientId = w.ClientId, Ledger = ledger });
-                (m.Use, m.Head, m.Rate, m.DecidedBy, m.DecidedAt) = (a.Use, head, a.Rate, who.Name, DateTime.UtcNow);
-                db.Log(who, "Ledger classified", $"{ledger}: {a.Use}{(head is null ? "" : $", {head}")}{(a.Rate is null ? "" : $", {a.Rate:0.##}%")}", w.ClientId, w.Id);
-            }
-            fileIds = await db.Batches.Where(b => b.WorkspaceId == workspaceId && b.IsCurrent && b.Kind == FileKind.TallyXml).OrderBy(b => b.Id).Select(b => b.FileId).ToListAsync(ct);
-            if (await db.Batches.AnyAsync(b => b.WorkspaceId == workspaceId && b.IsCurrent && b.Kind == FileKind.PurchaseSheet, ct) && fileIds.Count > 0) throw new UserException("This period has both an Excel and a Tally import. Import the Tally file again as a replacement, then classify.");
-            await db.SaveChangesAsync(ct);
+            known.TryGetValue(ledger, out var m);
+            if (a.Use == LedgerUse.Unclassified) { if (m is not null) { db.LedgerMaps.Remove(m); db.Log(who, "Ledger answer removed", ledger, w.ClientId, w.Id); } continue; }
+            var tax = a.Use is LedgerUse.Input or LedgerUse.Both or LedgerUse.ReverseCharge or LedgerUse.Import or LedgerUse.Output;
+            var head = a.Head ?? LedgerRules.HeadOf(ledger);
+            if (tax && a.Use != LedgerUse.Output && head is null) throw new UserException($"Say if \"{ledger}\" is CGST, SGST, IGST or cess.");
+            if (a.Rate is < 0 or > 100) throw new UserException($"The rate for \"{ledger}\" is not valid.");
+            if (m is null) db.LedgerMaps.Add(m = new LedgerMap { ClientId = w.ClientId, Ledger = ledger });
+            (m.Use, m.Head, m.Rate, m.DecidedBy, m.DecidedAt) = (a.Use, head, a.Rate, who.Name, DateTime.UtcNow);
+            db.Log(who, "Ledger classified", $"{ledger}: {a.Use}{(head is null ? "" : $", {head}")}{(a.Rate is null ? "" : $", {a.Rate:0.##}%")}", w.ClientId, w.Id);
         }
-        for (var i = 0; i < fileIds.Count; i++) await ImportTallyAsync(fileIds[i], add: i > 0, who, ct: ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<(List<int> Ids, bool Mixed)> TallyFilesAsync(int workspaceId, bool needOpen, CancellationToken ct)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var w = await db.Workspaces.SingleAsync(x => x.Id == workspaceId, ct);
+        if (needOpen) WorkService.NeedOpen(w); else if (w.Stage is Stage.InReview or Stage.Reviewed) return ([], false);
+        var now = await db.Batches.Where(b => b.WorkspaceId == workspaceId && b.IsCurrent && (b.Kind == FileKind.TallyXml || b.Kind == FileKind.PurchaseSheet)).OrderBy(b => b.Id).ToListAsync(ct);
+        var ids = now.Where(b => b.Kind == FileKind.TallyXml).Select(b => b.FileId).ToList();
+        return (ids, ids.Count > 0 && ids.Count < now.Count);
+    }
+
+    /// <summary>Reads the purchases of the period again after an answer that was given in the sales. Does nothing when they are locked.</summary>
+    internal async Task RereadAsync(int workspaceId, Actor who, CancellationToken ct = default)
+    {
+        var (ids, mixed) = await TallyFilesAsync(workspaceId, needOpen: false, ct);
+        if (!mixed) for (var i = 0; i < ids.Count; i++) await ImportTallyAsync(ids[i], add: i > 0, who, ct: ct);
     }
 
     // ---- GSTR-2B and IMS -------------------------------------------------
@@ -275,7 +298,7 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
         await tx.CommitAsync();
     }
 
-    public static string KindName(FileKind k) => k switch { FileKind.PurchaseSheet => "Purchases (Excel or CSV)", FileKind.TallyXml => "Purchases (Tally XML)", FileKind.Ims => "IMS", _ => "GSTR-2B" };
+    public static string KindName(FileKind k) => k switch { FileKind.PurchaseSheet => "Purchases (Excel or CSV)", FileKind.TallyXml => "Purchases (Tally XML)", FileKind.Ims => "IMS", FileKind.SalesSheet => "Sales (Excel or CSV)", FileKind.SalesTally => "Sales (Tally XML)", FileKind.BooksTally => "Books to compare sales with (Tally XML)", FileKind.EInvoices => "E-invoice list", _ => "GSTR-2B" };
 }
 
 /// <summary>Copies a parser row into the stored row that extends it.</summary>

@@ -312,7 +312,7 @@ public static partial class TallySales
             var name = x.Groups[3].Value.Trim(); var unit = m.Units.GetValueOrDefault(name);
             if (x.Groups[2].Success && unit is { Per: > 0 }) q += decimal.Parse(x.Groups[2].Value, CultureInfo.InvariantCulture) / unit.Per;
             if (unit is { Big.Length: > 0, Code.Length: 0 }) (name, unit) = (unit.Big, m.Units.GetValueOrDefault(unit.Big));
-            return (Money.Round(q), unit is { Code.Length: > 0 } ? unit.Code : name);
+            return (Math.Round(q, 4), unit is { Code.Length: > 0 } ? unit.Code : name);
         }
 
         void Proof()

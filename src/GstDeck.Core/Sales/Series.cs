@@ -29,8 +29,10 @@ public static partial class Series
     /// <param name="used">Documents of the period, with their numbers.</param>
     /// <param name="cancelled">Numbers that the books show as cancelled.</param>
     /// <param name="missingAreCancelled">False when the period also has sales without a number, because the missing numbers are probably theirs.</param>
-    public static List<NumberSeries> Find(IEnumerable<(SaleDoc Doc, string Number)> used, IEnumerable<(SaleDoc Doc, string Number)> cancelled, bool missingAreCancelled = true)
+    /// <param name="other">Documents of other periods. A number of theirs is not missing, but it does not make a series longer.</param>
+    public static List<NumberSeries> Find(IEnumerable<(SaleDoc Doc, string Number)> used, IEnumerable<(SaleDoc Doc, string Number)> cancelled, bool missingAreCancelled = true, IEnumerable<(SaleDoc Doc, string Number)>? other = null)
     {
+        var known = (other ?? []).Select(x => (IssuedRow.NatureOf(x.Doc), x.Number.Trim().ToUpperInvariant())).ToHashSet();
         var all = used.Select(x => (Nature: IssuedRow.NatureOf(x.Doc), Number: x.Number.Trim(), Cancelled: false)).Concat(cancelled.Select(x => (Nature: IssuedRow.NatureOf(x.Doc), Number: x.Number.Trim(), Cancelled: true)))
             .Where(x => x.Number.Length > 0).GroupBy(x => (x.Nature, Key: x.Number.ToUpperInvariant())).Select(g => (g.Key.Nature, g.First().Number, Cancelled: g.All(x => x.Cancelled))).ToList();
         var res = new List<NumberSeries>();
@@ -47,19 +49,20 @@ public static partial class Series
                 for (int from = 0, i = 1; i <= list.Count; i++)
                 {
                     if (i < list.Count && list[i].N - list[i - 1].N <= Jump) continue;
-                    res.Add(Range(shape.Key.Nature, list[from..i], missingAreCancelled)); from = i;
+                    res.Add(Range(shape.Key.Nature, list[from..i], missingAreCancelled, known)); from = i;
                 }
             }
         }
         return [.. res.OrderBy(r => r.Row.Nature).ThenBy(r => r.Row.From, StringComparer.OrdinalIgnoreCase)];
     }
 
-    private static NumberSeries Range(int nature, List<(string Number, bool Cancelled, Match Run, long N)> list, bool missingAreCancelled)
+    private static NumberSeries Range(int nature, List<(string Number, bool Cancelled, Match Run, long N)> list, bool missingAreCancelled, HashSet<(int, string)> known)
     {
         var (first, last) = (list[0], list[^1]);
         var width = first.Run.Length == last.Run.Length ? first.Run.Length : 0;
         var seen = list.Select(x => x.N).ToHashSet(); var missing = new List<string>();
         for (var n = first.N; n <= last.N; n++) if (!seen.Contains(n)) missing.Add(first.Number[..first.Run.Index] + n.ToString().PadLeft(width, '0') + first.Number[(first.Run.Index + first.Run.Length)..]);
-        return new(new(nature, first.Number, last.Number, list.Count + missing.Count, list.Count(x => x.Cancelled) + (missingAreCancelled ? missing.Count : 0)), missing);
+        var elsewhere = missing.RemoveAll(m => known.Contains((nature, m.ToUpperInvariant())));
+        return new(new(nature, first.Number, last.Number, list.Count + missing.Count + elsewhere, list.Count(x => x.Cancelled) + (missingAreCancelled ? missing.Count : 0)), missing);
     }
 }

@@ -136,21 +136,12 @@ public sealed class ReconService(IDbContextFactory<AppDb> dbf, RuleService rules
     private static async Task SaveFindings(AppDb db, Workspace w, List<(Finding F, IEnumerable<long> Lines, PortalSource? Src)> now, Actor who, CancellationToken ct)
     {
         var old = await db.Findings.Where(f => f.WorkspaceId == w.Id).ToDictionaryAsync(f => f.Key, ct);
-        var seen = new Dictionary<string, int>(); int again = 0;
-        foreach (var (f, lines, src) in now)
+        FindingBase.Merge(db, old, now, x => (x.F.Key, x.F.Fingerprint), () => new FindingRow { WorkspaceId = w.Id }, (r, x) =>
         {
-            var n = seen[f.Key] = seen.GetValueOrDefault(f.Key) + 1;
-            var key = n == 1 ? f.Key : $"{f.Key}#{n}";
-            if (!old.Remove(key, out var r)) db.Findings.Add(r = new FindingRow { WorkspaceId = w.Id, Key = key, Fingerprint = f.Fingerprint });
-            else if (r.Fingerprint != f.Fingerprint)
-            {
-                if (r.Decision != Decision.None) { db.Log(who, "Decision asked again", $"{f.Title}, {f.Party} {f.DocNo}: the amounts changed. It was \"{Decisions.Label(r.Decision)}\" by {r.DecidedBy}", w.ClientId, w.Id); again++; }
-                (r.Decision, r.DecidedBy, r.DecidedAt, r.ReviewerRemark, r.ReviewerRemarkBy) = (Decision.None, "", null, "", "");
-            }
+            var f = x.F;
             (r.Code, r.Group, r.Title, r.Reason, r.Party, r.Gstin, r.DocNo, r.Date, r.Amount) = (f.Code, f.Group, f.Title, f.Reason, f.Party, f.Gstin, f.DocNo, f.Date, f.Amount);
-            (r.Fingerprint, r.Suggested, r.LineIds, r.Source, r.Gone) = (f.Fingerprint, f.Suggested, Ids.Join(lines), src, false);
-        }
-        foreach (var r in old.Values) if (r.Decision == Decision.None && r.ReviewerRemark.Length == 0) db.Findings.Remove(r); else r.Gone = true;
+            (r.Suggested, r.LineIds, r.Source) = (f.Suggested, Ids.Join(x.Lines), x.Src);
+        }, (r, x) => db.Log(who, "Decision asked again", $"{x.F.Title}, {x.F.Party} {x.F.DocNo}: the amounts changed. It was \"{Decisions.Label(r.Decision)}\" by {r.DecidedBy}", w.ClientId, w.Id));
     }
 
     public async Task<List<MatchRow>> MatchesAsync(int workspaceId, PortalSource source)
