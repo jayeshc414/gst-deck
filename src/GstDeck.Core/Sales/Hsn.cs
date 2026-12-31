@@ -20,6 +20,8 @@ public static class Unit
 {
     /// <summary>Used for services, which have no unit.</summary>
     public const string None = "NA";
+    /// <summary>For goods whose unit nobody gave.</summary>
+    public const string Other = "OTH";
     private static readonly Dictionary<string, string> Words = new(StringComparer.OrdinalIgnoreCase)
     {
         ["no"] = "NOS", ["number"] = "NOS", ["numbers"] = "NOS", ["nos"] = "NOS", ["each"] = "NOS", ["ea"] = "NOS", ["pc"] = "PCS", ["piece"] = "PCS", ["pieces"] = "PCS",

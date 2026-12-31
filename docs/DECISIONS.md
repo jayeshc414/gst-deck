@@ -36,6 +36,20 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **Income without GST is asked about**, such as interest or rent, because it can be an exempt sale.
 - A file can hold a whole quarter or year. Only the chosen month is taken, and the control totals show the rest as left out.
 
+## GSTR-1
+
+- **The imported file is never changed.** Corrections and saved answers are kept beside it and are put on top each time. If a new file says something else, the correction is not used and a person is told.
+- **Some findings stop the return, others are questions.** A stop would be refused by the portal or give a wrong return, so it must be corrected or the document left out. A question needs "checked" and a remark.
+- **A document left out comes back when its amounts change.**
+- **Table 7 holds consumer sales net of their credit notes.** A note for a large consumer sale (Table 5) or an export is listed in Table 9B. If the size of the original invoice is not known, a person is asked.
+- **Reverse charge sales show the tax worked out from the rate**, but it is not in the client's own tax.
+- **The number lists (Table 13) come from the document numbers.** Numbers missing in a series count as cancelled until a person says otherwise. A jump of more than 50 starts a new series.
+- **The optional monthly file (IFF) holds whole documents.** Exempt items on them wait for the quarter's return, because the monthly file has no table for them.
+- **E-invoices are compared, not imported twice.** Only documents that the portal already has with the same details stay out of the file.
+- **The books are compared by number**, then by a number written in another way, then by buyer, date and amounts. Each result says why.
+
+Not covered yet, and done on the portal: corrections of earlier months (Tables 9A, 9C and 10), the 65% rate, IGST on sales within the state, and Table 15.
+
 ## Matching
 
 - Beside the five results asked for, there is a sixth: **Not expected**. It is for entries that belong on one side only, such as an ITC reversal or reverse charge from an unregistered supplier.
@@ -74,6 +88,13 @@ These are marked in the app and in the rules file. A GST professional should che
 4. The present wording of section 16(2)(aa).
 5. The ITC time limit for years before 2021-22.
 6. The portal's list of unit codes for the HSN summary. No official copy could be opened.
+
+These readings of GSTR-1 also need a check. The official help pages do not settle them:
+
+1. Exports and SEZ sales of exempt goods are listed in Tables 6A and 6B at 0%, not in Table 8.
+2. Table 7 always uses the type "Other than e-commerce". Sales through an operator are shown in Table 14.
+3. Advances in Table 11 are shown without the tax part.
+4. The quarter's return repeats the HSN and document lists of the two monthly files.
 
 Some changes recommended by the 57th GST Council meeting (8 October 2026) are law now. Notifications [04/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._04_2026.pdf) and [05/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._05_2026.pdf)-Central Tax were read, and they change no rule in the file. Rates of single items that changed from 1 November 2026 were not checked. The changes to GSTR-1, GSTR-3B and blocked credit are not law yet, so they are not in the rules.
 

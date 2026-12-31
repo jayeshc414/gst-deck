@@ -25,9 +25,11 @@ public enum EInvoiceState
     None,
     /// <summary>The portal has put it in GSTR-1 by itself.</summary>
     InReturn,
-    /// <summary>Valid, but the portal could not put it in GSTR-1.</summary>
+    /// <summary>Valid, but not in GSTR-1: the portal could not put it in, or has not done so yet.</summary>
     Failed,
     Cancelled,
+    /// <summary>Cancelled, but the portal could not take it out of GSTR-1.</summary>
+    CancelledButThere,
 }
 
 /// <summary>One sales row: one document, GST rate, HSN code and unit. Credit notes and advances set off are negative, because they reduce sales.</summary>
@@ -84,6 +86,8 @@ public class SaleLine
     public string Ledgers { get; set; } = "";
     /// <summary>A person left the document out of the return. Worked out from the corrections, never stored with the row.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool Excluded { get; set; }
+    /// <summary>A monthly file of the same quarter has it already. Set when the working is made, never stored with the row.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Reported { get; set; }
 
     public decimal Tax => Igst + Cgst + Sgst + Cess;
     public bool IsNote => Doc is SaleDoc.CreditNote or SaleDoc.DebitNote;

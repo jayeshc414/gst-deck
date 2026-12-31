@@ -10,6 +10,8 @@ public sealed class SalesAnswers
     public Dictionary<string, TaxKind> Kinds { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>What an income account without GST is. "Not given" means that it is not a sale.</summary>
     public Dictionary<string, TaxKind> Income { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>State code for a place that the file writes in another way, such as "Bangalore".</summary>
+    public Dictionary<string, string> Places { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public static string HsnKey(SaleLine l) => $"{Name(l)}|{l.Hsn}";
     /// <summary>The item, or the sales account when the file names no item.</summary>
@@ -24,6 +26,7 @@ public sealed class SalesAnswers
             // Services have no unit and no quantity.
             if (Sales.Hsn.IsService(l.Hsn)) (l.Unit, l.Quantity) = (Unit.None, 0);
             else if (l.Unit.Length > 0) l.Unit = Units.GetValueOrDefault(l.Unit) ?? Unit.Find(l.Unit, codes) ?? l.Unit;
+            if (l.PlaceOfSupply.Length > 0 && Places.TryGetValue(l.PlaceOfSupply, out var place)) l.PlaceOfSupply = place;
             if (l.Kind == TaxKind.NotGiven && l.Tax == 0 && Kinds.TryGetValue(Name(l), out var kind)) l.Kind = kind;
         }
     }
