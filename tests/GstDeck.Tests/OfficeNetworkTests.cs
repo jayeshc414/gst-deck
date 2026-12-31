@@ -19,12 +19,13 @@ public sealed class OfficeCertificateTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, true);
 
     /// <summary>What a PC does that trusts only the downloaded file.</summary>
-    private bool Trusts(byte[] file, X509Certificate2 server)
+    private bool Trusts(byte[] file, X509Certificate2 server) => Trusts(file, server, out _);
+    private bool Trusts(byte[] file, X509Certificate2 server, out string why)
     {
         using var root = X509CertificateLoader.LoadCertificate(file); using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust; chain.ChainPolicy.CustomTrustStore.Add(root); chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1")); chain.ChainPolicy.VerificationTime = _time.Now.LocalDateTime;
-        return chain.Build(server);
+        var ok = chain.Build(server); why = string.Join("; ", chain.ChainStatus.Select(s => $"{s.Status} {s.StatusInformation.Trim()}")); return ok;
     }
 
     [Fact]
@@ -46,11 +47,12 @@ public sealed class OfficeCertificateTests : IDisposable
     {
         using var c = Make(); var file = c.Download;
         using var authority = X509CertificateLoader.LoadPkcs12FromFile(Path_, null, X509KeyStorageFlags.Exportable); using var key = RSA.Create(2048);
-        var r = new CertificateRequest("CN=made up", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1); var san = new SubjectAlternativeNameBuilder();
+        // Windows also reads the title as a computer name when no other name is given, so it has to be one that is allowed.
+        var r = new CertificateRequest("CN=office-pc", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1); var san = new SubjectAlternativeNameBuilder();
         if (name is not null) san.AddDnsName(name); if (ip is not null) san.AddIpAddress(IPAddress.Parse(ip));
         r.CertificateExtensions.Add(san.Build()); r.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new("1.3.6.1.5.5.7.3.1")], false));
         using var forged = r.Create(authority, _time.Now.AddHours(-1), _time.Now.AddDays(30), [1, 2, 3]);
-        Assert.Equal(ok, Trusts(file, forged));
+        Assert.True(ok == Trusts(file, forged, out var why), $"Expected {ok}. {why}");
     }
 
     [Fact]
