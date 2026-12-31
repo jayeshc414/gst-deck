@@ -1,10 +1,12 @@
 {
- "version": "2026.12.31",
+ "version": "2026.12.31-2",
  "publishedOn": "2026-12-31",
  "description": "GST rules and due dates used by GST Deck. For due dates, from and to refer to the tax period; for invoice rules, to the invoice date.",
  "notes": [
   "Only the due-date extensions listed here are known to the app. Check for new ones each month.",
-  "Recommendations of the 57th GST Council meeting (8 October 2026), including the GSTR-3B changes proposed from the April 2027 return, are not law yet and are not in this file."
+  "From 1 January 2027, a client who must make e-invoices also needs one for reverse charge purchases from unregistered suppliers and for import of services (notification 04/2026-Central Tax). The app does not check this.",
+  "Notification 05/2026-Central Tax (26 October 2026) was checked. It changes no rule in this file. Rates of single items that changed from 1 November 2026 were not checked, because the app does not know which item was bought.",
+  "Not law yet, so not in this file: the changes to GSTR-1 and GSTR-3B proposed from the April 2027 return, and the easing of blocked credit under section 17(5)."
  ],
  "rules": [
   {

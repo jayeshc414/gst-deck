@@ -16,6 +16,8 @@ Stage 1 covers purchases, input tax credit (ITC) and a status board for all clie
 5. Sends the month to a reviewer, who must write a remark on everything still open.
 6. Makes an Excel workbook, and shows due dates and filings on the status board.
 
+Each client also has a filing route for GSTR-1: GST portal or TallyPrime. The files for both come with the sales stage. They are not built yet.
+
 ## Run it with a ready-made package
 
 Each successful run of the *CI* workflow on GitHub makes packages under **Actions > the run > Artifacts**. They need nothing else installed.
@@ -93,6 +95,6 @@ dotnet run --project tools/GstDeck.Samples      # makes the sample files again
 | `src/GstDeck.Data` | Database, stored files, decisions, review, backup and Excel |
 | `src/GstDeck.Web` | Screens and sign-in |
 | `tools/GstDeck.Samples` | Makes the made-up sample files |
-| `docs` | [Plan](docs/PLAN.md) and [decisions](docs/DECISIONS.md) |
+| `docs` | [Plan](docs/PLAN.md), [decisions](docs/DECISIONS.md) and [filing routes for GSTR-1](docs/FILING-ROUTES.md) |
 
 Never put real client files in this repository.

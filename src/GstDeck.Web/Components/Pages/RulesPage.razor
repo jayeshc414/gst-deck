@@ -8,6 +8,7 @@
     <p>In use: version <strong>@_book.Version</strong>. @_book.Description Each rule has a start and end date, so an old month keeps its own rules.</p>
     var open = _book.Rules.Count(r => !r.Confirmed);
     if (open > 0) { <p class="alert warn">@open rules could not be confirmed from an official source. Check them before you rely on them. They are marked below.</p> }
+    @if (_book.Notes.Count > 0) { <div class="card"><h2>Good to know</h2><ul>@foreach (var n in _book.Notes) { <li>@n</li> }</ul></div> }
     <Paged Items="_book.Rules.OrderBy(r => r.Confirmed).ThenBy(r => RuleText.Order(r.Key)).ThenByDescending(r => r.From).ToList()">
         <Head><th>Rule</th><th>From</th><th>To</th><th>What it says</th><th>Source</th><th></th></Head>
         <Row Context="r"><tr><td><b>@RuleText.Name(r.Key)</b></td><td class="nw">@Show.Date(r.From)</td><td class="nw">@Show.Date(r.To)</td><td class="reason">@RuleText.Say(r.Key, r.Value)</td><td class="reason">@if (r.SourceUrl.StartsWith("https://")) { <a href="@r.SourceUrl" target="_blank" rel="noopener noreferrer">@r.Source</a> } else { @r.Source }<div class="muted">@r.Note</div></td><td class="nw">@if (r.Confirmed) { <span class="tag green">checked @Show.Date(r.CheckedOn)</span> } else { <span class="tag amber">not confirmed</span> }</td></tr></Row></Paged>

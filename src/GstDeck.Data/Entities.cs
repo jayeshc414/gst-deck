@@ -25,6 +25,7 @@ public class Client
     public string Name { get; set; } = "";
     public string Gstin { get; set; } = "";
     public FilerType Filer { get; set; }
+    public FilingRoute FilingRoute { get; set; }
     public string StateCode { get; set; } = "";
     public string? AssignedToId { get; set; }
     public AppUser? AssignedTo { get; set; }

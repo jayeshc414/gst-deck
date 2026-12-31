@@ -14,7 +14,9 @@ Stage 1 covers purchases, ITC and the status board. One office PC runs it; staff
 | 5 | **Decisions and review**: eligibility flags, IMS suggestions, decisions, reviewer approval | Nothing is decided without a person; open exceptions need a remark |
 | 6 | **Exports, samples, documents**: Excel workbook, sample set, README, decisions | A new person can run it on Windows or Mac from the README |
 
-Each milestone is tested and pushed before the next starts.
+Each milestone is tested and pushed before the next starts. All six are finished.
+
+Added after them, for the sales stage: a **filing route** on each client (GST portal or TallyPrime), and the export layer that both routes plug into.
 
 ## Order of work for one client and month
 
@@ -30,11 +32,14 @@ Each milestone is tested and pushed before the next starts.
 
 | Stage | What | Place left for it |
 |---|---|---|
-| 2 | Sales and GSTR-1 | `ReturnType.Gstr1` file folder, filings and due dates already exist |
+| 2 | Sales and GSTR-1, on both filing routes | The route of each client, `IReturnFileMaker` for each route's files, `ReturnType.Gstr1` file folder, filings and due dates |
 | 3 | Client messages and reminders | Client contacts, pending list by due date, supplier follow-up list |
 | 4 | GSTR-3B and payment | `ReturnType.Gstr3b`, decisions stored per document, dated rules file |
 
+**Stage 2 makes GSTR-1 files for both routes**: the portal's JSON for clients on the GST portal route, and sales entries in XML for clients on the TallyPrime route. [Filing routes](FILING-ROUTES.md) has the format check, what could not be confirmed, and what each route needs before it starts.
+
 Stage 4 is last because the 57th GST Council meeting (8 October 2026) recommended changes to how
 GSTR-3B is corrected, from the April 2027 return. They are recommendations, not yet law.
+The same recommendations touch GSTR-1, so stage 2 must check them too.
 
 Not in this build: portal login, filing, OTP or any automatic sending.

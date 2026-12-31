@@ -5,6 +5,7 @@
 @inject ImportService Imports
 @inject ReconService Recon
 @inject RuleService Rules
+@inject ReturnFiles Files
 @inject NavigationManager Nav
 <PageTitle>@(_w is null ? "Month" : $"{_w.Client.Name}, {_w.Period.Label}") - GST Deck</PageTitle>
 @if (_w is null) { <p>@(_missing ? "This period does not exist." : "Loading…")</p> return; }
@@ -17,7 +18,7 @@
     @foreach (var s in _steps) { <a href="@Url(s.Tab)" class="@(s.Tab == Now ? "on" : "")" aria-current="@(s.Tab == Now ? "step" : null)"><span class="dot @s.Mark">@if (s.Mark == "ok") { <Icon Name="check" Size="15" /> } else { @s.No }</span><span>@s.Name<span class="muted">@s.Say</span></span></a> }
 </nav>
 @if (_w.Stage == Stage.InReview) { <div class="alert info"><b>With the reviewer.</b> @_w.SubmittedBy sent it on @Clock.Show(_w.SubmittedAt). Nothing can be changed until it is approved or sent back.</div> }
-@if (_w.Stage == Stage.Reviewed) { <div class="alert good"><b>Approved and locked.</b> @_w.ReviewedBy approved it on @Clock.Show(_w.ReviewedAt). File on the GST portal, then record the ARN on the <a href="/?month=@($"{_w.Period.LastMonth:yyyy-MM}")">status board</a>.</div> }
+@if (_w.Stage == Stage.Reviewed) { <div class="alert good"><b>Approved and locked.</b> @_w.ReviewedBy approved it on @Clock.Show(_w.ReviewedAt). File GSTR-3B on the GST portal, then record the ARN on the <a href="/?month=@($"{_w.Period.LastMonth:yyyy-MM}")">status board</a>.</div> }
 @if (_w.Stage == Stage.Working && _w.ReviewNote.Length > 0) { <div class="alert warn"><b>The reviewer sent this back:</b> @_w.ReviewNote</div> }
 @if (_w.Stale) { <div class="alert warn">An earlier month of this client changed, which can affect this one. @if (Me.CanWork && _w.Stage < Stage.InReview) { <button class="small" disabled="@Busy" @onclick="Again">Match again</button> }</div> }
 @switch (Now)
@@ -39,13 +40,19 @@
                     </tbody><tfoot><tr><td>Total in the register</td><td></td><td class="n">@_lines.Count</td><td class="n">@Show.Money(_lines.Sum(l => l.Tax))</td></tr></tfoot></table></div>
             }
         </div>
-        <div class="card"><h2>This month</h2>
+        <div><div class="card"><h2>@(_w.Period.Months == 1 ? "This month" : "This quarter")</h2>
             <p><b>Data received from the client</b></p>
             @if (Me.CanWork && _w.Stage < Stage.InReview) { <input type="date" value="@($"{_w.DataReceivedOn:yyyy-MM-dd}")" @onchange="SetReceived" aria-label="Data received on" /><span class="hint">Filled in by itself when the first file is uploaded.</span> } else { <p>@(_w.DataReceivedOn is { } r ? Show.Date(r) : "Not yet")</p> }
             <ul class="steps" style="margin-top:.8rem">
                 <li><div><b>GSTR-2B is ready on @Show.Date(_twoB)</b><span class="muted">Decide IMS before this date if you can. After it, recompute GSTR-2B on the portal.</span></div></li>
                 <li><div><b>GSTR-3B is due on @Show.Date(_due)</b><span class="muted">@(_due < Clock.Today ? "This date has passed." : $"{_due.DayNumber - Clock.Today.DayNumber} days left.") Check the portal for any late extension.</span></div></li></ul>
-            <p><a href="/work/@Id/files">Files and history of this month</a></p></div></div>
+            <p><a href="/work/@Id/files">Files and history of this @(_w.Period.Months == 1 ? "month" : "quarter")</a></p></div>
+            <div class="card"><h2><Term Name="GSTR-1" /> for sales</h2>
+                <ul class="steps">@foreach (var s in _sales) { <li><div><b>@ReturnFiles.Name(s.Ret) for @(s.Ret == ReturnType.Iff ? Show.Month(s.Month) : _w.Period.Label) is due on @Show.Date(s.Due)</b>@if (s.Optional) { <span class="muted">Optional.</span> }
+                    @if (Files.CanMake(_w.Client.FilingRoute, s.Ret)) { <a class="button small" href="/download/return/@Id/@s.Ret/@($"{s.Month:yyyy-MM-dd}")" target="_blank"><Icon Name="down" Size="16" /> Make the file</a> }</div></li> }</ul>
+                <p><Term Name="Filing route" />: <b>@ReturnFiles.Name(_w.Client.FilingRoute)</b>@if (Me.CanWork) { <text>&nbsp; <a href="/clients/@_w.ClientId">Change</a></text> }</p>
+                <p class="muted">@(!_sales.Any(s => Files.CanMake(_w.Client.FilingRoute, s.Ret)) ? "The app cannot make this file yet. It comes with the sales stage. Until then, prepare it as you do now, then record its ARN on the status board."
+                    : _w.Client.FilingRoute == FilingRoute.TallyPrime ? "Import the file into the client's TallyPrime, check it and prepare the return there." : "Upload the file on the GST portal, check it and file it there yourself.")</p></div></div></div>
         break;
 }
 @code {
@@ -54,6 +61,7 @@
     private sealed record Step(string Tab, string No, string Name, string Say, string Mark);
     private sealed record Next(string Title, string Why, string Button, string Tab);
     private Workspace? _w; private bool _missing; private List<Step> _steps = []; private Next _next = new("", "", "", ""); private DateOnly _due, _twoB; private int _loaded;
+    private List<(ReturnType Ret, DateOnly Month, DateOnly Due, bool Optional)> _sales = [];
     private List<PurchaseLine> _lines = []; private Dictionary<long, string> _status = [];
     private string Now => Tab?.ToLowerInvariant() ?? "";
     protected override Task LoadAsync() => Load();
@@ -69,6 +77,7 @@
         if (_w is null) return;
         var book = await Rules.GetAsync();
         _due = book.DueDate(ReturnType.Gstr3b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date; _twoB = book.DueDate(ReturnType.Gstr2b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date;
+        _sales = Enumerable.Range(0, _w.Period.Months).Select(i => _w.Period.Start.AddMonths(i)).SelectMany(m => Board.Returns(_w.Filer, m).Where(r => r.Ret is ReturnType.Gstr1 or ReturnType.Iff).Select(r => (r.Ret, m, book.DueDate(r.Ret, _w.Filer, m, _w.Client.StateCode).Date, r.Optional))).ToList();
         var files = await Imports.CurrentAsync(Id); var finds = await Works.FindingsAsync(Id); var two = await Recon.MatchesAsync(Id, PortalSource.Gstr2b); var ims = (await Recon.MatchesAsync(Id, PortalSource.Ims)).Where(m => m.PortalDocId is not null).ToList(); var dec = await Recon.ImsDecisionsAsync(Id);
         _lines = await Recon.LinesAsync(Id); _status = Register.Status(_lines, two, finds);
         var books = files.Where(b => b.Kind is FileKind.PurchaseSheet or FileKind.TallyXml).ToList();
@@ -77,7 +86,7 @@
         var imsLeft = ims.Count(m => !dec.ContainsKey(m.Key)); var undecided = finds.Count(f => f.NeedsDecision); var follow = finds.Count(f => f.Decision == Decision.FollowUp);
         var stale2b = b2 is not null && _w.ImsDecisionChangedAt > b2.ImportedAt; var closed = _w.Stage >= Stage.InReview;
         var needsIms = imsOn && b2 is null;
-        _next = _w.Stage == Stage.Reviewed ? new("File the return on the GST portal", "This month is approved. File GSTR-3B yourself on the portal, then record the date and ARN on the status board.", "See the review", "review")
+        _next = _w.Stage == Stage.Reviewed ? new("File GSTR-3B on the GST portal", "The purchases are approved. File GSTR-3B yourself on the portal, then record the date and ARN on the status board.", "See the review", "review")
             : _w.Stage == Stage.InReview ? new("A reviewer needs to check this", "The reviewer writes a remark on everything that is still open, then approves or sends it back.", "Open the review", "review")
             : !hasBooks ? new("Import the purchases", "Bring in the client's purchase entries from Tally or Excel. Everything else is compared with them.", "Import purchases", "purchases")
             : unclear > 0 ? new($"Say what {unclear} tax ledger{(unclear == 1 ? " is" : "s are")}", "The names do not show if they hold input tax or output tax. Their tax stays out of the register until you answer.", "Classify the ledgers", "purchases")

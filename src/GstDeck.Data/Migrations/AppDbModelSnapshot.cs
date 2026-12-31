@@ -161,6 +161,11 @@ namespace GstDeck.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("FilingRoute")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Gstin")
                         .IsRequired()
                         .HasMaxLength(450)

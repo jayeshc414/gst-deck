@@ -160,6 +160,7 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
         if (c.IsActive != edit.IsActive) who.Need(who.IsAdmin || edit.Id == 0, "close or reopen a client");
         if (c.Id != 0 && c.Gstin != edit.Gstin && await db.Workspaces.AnyAsync(w => w.ClientId == c.Id)) throw new UserException("This client already has work under the old GSTIN. A new GSTIN is a new registration, so add it as a new client.");
         Set("Name", c.Name, edit.Name, v => c.Name = v); Set("GSTIN", c.Gstin, edit.Gstin, v => c.Gstin = v); Set("Filer", c.Filer, edit.Filer, v => c.Filer = v);
+        Set("Filing route", c.FilingRoute, edit.FilingRoute, v => c.FilingRoute = v, ReturnFiles.Name);
         Set("State", c.StateCode, Gstin.StateOf(edit.Gstin)!, v => c.StateCode = v); Set("Assigned staff", c.AssignedToId, staff, v => c.AssignedToId = v, v => v is null ? "" : names.GetValueOrDefault(v, v));
         Set("Notes", c.Notes, edit.Notes, v => c.Notes = v); Set("Active", c.IsActive, edit.IsActive, v => c.IsActive = v);
         static string Show(IEnumerable<ClientContact> l) => string.Join("; ", l.Select(x => $"{x.Name}/{x.Role}/{x.Phone}/{x.Email}"));
@@ -171,7 +172,7 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
             c.Contacts.AddRange(contacts.Select(x => new ClientContact { Name = x.Name.Trim(), Role = x.Role.Trim(), Phone = x.Phone.Trim(), Email = x.Email.Trim() }));
         }
         if (changes.Count == 0) return c.Id;
-        if (c.Id == 0) { db.Clients.Add(c); await db.SaveChangesAsync(); db.Log(who, "Client added", $"{c.Name}, {c.Gstin}, {c.Filer}", c.Id); }
+        if (c.Id == 0) { db.Clients.Add(c); await db.SaveChangesAsync(); db.Log(who, "Client added", $"{c.Name}, {c.Gstin}, {c.Filer}, filing route {ReturnFiles.Name(c.FilingRoute)}", c.Id); }
         else db.Log(who, "Client changed", string.Join("; ", changes), c.Id);
         await db.SaveChangesAsync();
         return c.Id;

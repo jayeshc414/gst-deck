@@ -41,7 +41,7 @@ else
                 <td><button class="small main" disabled="@Busy" @onclick="() => Open(r)">Open</button></td></tr>
         </Row>
     </Paged>
-    <h2 id="due" style="margin-top:1.6rem">Still to file, soonest first</h2><p class="muted">After you file on the GST portal, record the date and ARN here. The return then leaves this list.</p>
+    <h2 id="due" style="margin-top:1.6rem">Still to file, soonest first</h2><p class="muted">After a return is filed, record its date and ARN here. The return then leaves this list.</p>
     <Paged Items="PendingShown" Empty="Nothing is pending.">
         <Head><th>Due date</th><th></th><th>Return</th><th>For</th><th>Client</th><th>Staff</th><th></th></Head>
         <Row Context="i">

@@ -4,6 +4,8 @@ namespace GstDeck.Core;
 
 public enum FilerType { Monthly, Quarterly }
 public enum ReturnType { Gstr1, Gstr3b, Pmt06, Iff, Gstr2b }
+/// <summary>Where a client's GSTR-1 is prepared: with a file for the GST portal, or with sales entries for TallyPrime.</summary>
+public enum FilingRoute { GstPortal, TallyPrime }
 
 /// <summary>A tax period: one month, or one quarter for quarterly filers.</summary>
 public readonly record struct TaxPeriod(DateOnly Start, FilerType Filer)

@@ -40,6 +40,20 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **Time limit**: bills of entry are left out, because section 16(4) speaks of invoices and debit notes. If the annual return was filed early, a person must check, since the app does not know that date.
 - Due dates follow the tax period. Rates, blocked credit and time limits follow the invoice date.
 
+## Filing routes, for the GSTR-1 stage
+
+[Filing routes](FILING-ROUTES.md) has the sources and the open points.
+
+- **Both routes are supported, and each client has one**: GST portal or TallyPrime. New clients, and clients from before this setting, start with the GST portal. A change is in the history.
+- **The route says where GSTR-1 is prepared, not what the client may send.** It changes nothing in the purchase work.
+- **Each route's files plug into one export layer.** Until they are built, the app says so and makes nothing.
+- **GST portal: the app will write the portal's own JSON**, not the offline tool's Excel sheet, because the tool runs only on Windows. The tool is used to check our file.
+- **TallyPrime: the app will write XML**, because every release can import it and the app already reads it.
+- **A TallyPrime file will hold only sales that are not in TallyPrime yet**, each with its own fixed ID, so that nothing is counted twice.
+- **E-invoices will be left alone in the portal file**, because the portal fills them in and a change clears their e-invoice number.
+- **GSTR-1 will get its own review.** It is due on the 11th, before the purchase review can end.
+- The app still never signs in, files or sends anything.
+
 ## Rules not confirmed
 
 These are marked in the app and in the rules file. A GST professional should check them.
@@ -50,7 +64,11 @@ These are marked in the app and in the rules file. A GST professional should che
 4. The present wording of section 16(2)(aa).
 5. The ITC time limit for years before 2021-22.
 
-The 57th GST Council meeting (8 October 2026) recommended changes. They are not in the rules, because they are not yet law. A deadline extension announced after 31 December 2026 needs a new rules file.
+Some changes recommended by the 57th GST Council meeting (8 October 2026) are law now. Notifications [04/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._04_2026.pdf) and [05/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._05_2026.pdf)-Central Tax were read, and they change no rule in the file. Rates of single items that changed from 1 November 2026 were not checked. The changes to GSTR-1, GSTR-3B and blocked credit are not law yet, so they are not in the rules.
+
+**The app does not check e-invoices.** From 1 January 2027, clients who must make e-invoices also need one for reverse charge purchases from unregistered suppliers and for import of services.
+
+A deadline extension announced after 31 December 2026 needs a new rules file.
 
 ## File formats not confirmed with real files
 
@@ -75,4 +93,4 @@ The 57th GST Council meeting (8 October 2026) recommended changes. They are not 
 
 ## Left for later
 
-Sales and GSTR-1, client messages and reminders, then GSTR-3B and payment. [The plan](PLAN.md) shows the place kept for each.
+Sales and GSTR-1 on both filing routes, client messages and reminders, then GSTR-3B and payment. [The plan](PLAN.md) shows the place kept for each.

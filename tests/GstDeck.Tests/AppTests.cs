@@ -9,16 +9,17 @@ using GstDeck.Data;
 using GstDeck.Data.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GstDeck.Tests;
 
 /// <summary>The real app with its own empty data folder for each test.</summary>
-public sealed class TestApp : WebApplicationFactory<Program>
+public sealed class TestApp(params IReturnFileMaker[] makers) : WebApplicationFactory<Program>
 {
     public string Folder { get; } = Directory.CreateTempSubdirectory("gstdeck-test").FullName;
-    protected override void ConfigureWebHost(IWebHostBuilder b) => b.UseSetting("DataFolder", Folder).UseEnvironment("Production");
+    protected override void ConfigureWebHost(IWebHostBuilder b) => b.UseSetting("DataFolder", Folder).UseEnvironment("Production").ConfigureTestServices(s => { foreach (var m in makers) s.AddSingleton(m); });
     public S Get<S>() where S : notnull => Services.GetRequiredService<S>();
     public Actor Admin = default!, Staff = default!, Reviewer = default!;
     public const string Password = "made-up-pass-1";

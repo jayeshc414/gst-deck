@@ -68,9 +68,11 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
         await using var db = await dbf.CreateDbContextAsync();
         db.Log(who, "Excel exported", w.Period.Label, w.ClientId, id);
         await db.SaveChangesAsync();
-        var safe = new string(w.Client.Name.Select(c => char.IsLetterOrDigit(c) || c == ' ' ? c : '-').ToArray()).Trim();
-        return ($"{safe} GST {w.Period.Key}.xlsx", ms.ToArray());
+        return ($"{SafeName(w.Client.Name)} GST {w.Period.Key}.xlsx", ms.ToArray());
     }
+
+    /// <summary>A client's name as part of a file name.</summary>
+    public static string SafeName(string client) => new string(client.Select(c => char.IsLetterOrDigit(c) || c == ' ' ? c : '-').ToArray()).Trim();
 
     public static string Act(ImsAction a) => a == ImsAction.NoAction ? "No action" : a.ToString();
 

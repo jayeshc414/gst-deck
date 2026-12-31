@@ -18,7 +18,8 @@ public sealed class Board(IDbContextFactory<AppDb> dbf, RuleService rules)
 {
     public static string Name(ReturnType r) => r switch { ReturnType.Gstr1 => "GSTR-1", ReturnType.Gstr3b => "GSTR-3B", ReturnType.Pmt06 => "PMT-06 payment", ReturnType.Iff => "IFF (optional)", _ => "GSTR-2B" };
 
-    private static IEnumerable<(ReturnType Ret, bool Optional)> Returns(FilerType f, DateOnly month) =>
+    /// <summary>What a client files for one month. A quarterly filer files GSTR-1 and GSTR-3B for the last month of the quarter.</summary>
+    public static IEnumerable<(ReturnType Ret, bool Optional)> Returns(FilerType f, DateOnly month) =>
         f == FilerType.Monthly || month.Month % 3 == 0 ? [(ReturnType.Gstr1, false), (ReturnType.Gstr3b, false)] : [(ReturnType.Iff, true), (ReturnType.Pmt06, false)];
 
     public async Task<(List<BoardRow> Rows, List<DueItem> Pending)> GetAsync(DateOnly month)

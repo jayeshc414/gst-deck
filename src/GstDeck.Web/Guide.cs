@@ -1,3 +1,5 @@
+using GstDeck.Core;
+
 namespace GstDeck.Web;
 
 /// <summary>The plain-language help shown on the screens. Kept in one place so that wording stays the same everywhere.</summary>
@@ -8,6 +10,7 @@ public static class Guide
         ["ARN"] = "Application Reference Number. The 15-character number the GST portal gives when a return is filed. It is the proof of filing.",
         ["Control totals"] = "A check that no tax was lost. Tax read from the file must equal the tax in the register, plus what was left out on purpose, plus what is waiting for an answer.",
         ["Credit note"] = "A supplier's document that lowers an earlier invoice, for example when goods are returned. It reduces ITC. In the client's books it is usually a debit note.",
+        ["Filing route"] = "How a client's GSTR-1 is prepared: with a file to upload to the GST portal, or with sales entries to import into TallyPrime. It is set for each client. A person always uploads, imports and files.",
         ["GSTIN"] = "The 15-character GST registration number. The last character is a check digit, so most typing mistakes can be caught.",
         ["GSTR-1"] = "The return in which a business reports its sales. A supplier's GSTR-1 is what feeds the client's IMS and GSTR-2B.",
         ["GSTR-2B"] = "A monthly statement on the GST portal that lists the ITC available from suppliers' returns. It is the main proof for claiming ITC.",
@@ -21,6 +24,13 @@ public static class Guide
         ["Section 17(5)"] = "The list of purchases on which ITC is blocked, for example food and catering, or many motor vehicles, with some exceptions.",
         ["Taxable value"] = "The invoice amount before GST.",
     };
+
+    /// <summary>The two ways to prepare a client's GSTR-1.</summary>
+    public static readonly IReadOnlyList<(FilingRoute Route, string Say)> Routes =
+    [
+        (FilingRoute.GstPortal, "The app will make a file in the portal's own format. You upload it on the GST portal, check it and file there."),
+        (FilingRoute.TallyPrime, "The app will make sales entries to import into the client's TallyPrime. You check them and prepare GSTR-1 there."),
+    ];
 
     public sealed record Help(string Why, string Do);
 

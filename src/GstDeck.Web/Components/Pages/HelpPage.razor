@@ -18,6 +18,9 @@
     <dt><span class="tag red">Missing in GSTR-2B</span></dt><dd>In the client's books, but the supplier has not reported it.</dd>
     <dt><span class="tag red">Missing in books</span></dt><dd>The supplier reported it, but the client has not entered it.</dd>
     <dt><span class="tag grey">Not expected</span></dt><dd>It is on one side only, and that is correct. For example, an ITC reversal has no supplier invoice.</dd></dl></div>
+<div class="card"><h2>Two ways to prepare GSTR-1</h2><p>Each client has a filing route. Set it on the client's page.</p>
+    <dl class="terms">@foreach (var (r, say) in Guide.Routes) { <dt>@ReturnFiles.Name(r)</dt><dd>@say</dd> }</dl>
+    <p class="muted" style="margin-top:.8rem">These files come with the sales stage. Until then, prepare GSTR-1 as you do now and record its ARN on the status board. The purchase work is the same for both.</p></div>
 <div class="card"><h2>GST terms</h2><dl class="terms">@foreach (var (k, v) in Guide.Terms) { <dt>@k</dt><dd>@v</dd> }</dl><p class="muted" style="margin-top:.8rem">Short explanations to help you work. They are not legal advice.</p></div>
 @code {
     private static readonly (int, string, string)[] Flow =
@@ -27,6 +30,6 @@
         (3, "Match GSTR-2B", "Recompute GSTR-2B on the portal, download it and import it. The app matches it with the books."),
         (4, "Decide exceptions", "Work through what does not agree. Each one says why it matters and what to do."),
         (5, "Review", "Send it to a reviewer, who writes a remark on everything still open and then approves."),
-        (6, "File and record", "File on the GST portal yourself, then enter the date and ARN on the status board."),
+        (6, "File and record", "File the returns yourself, then enter the date and ARN of each one on the status board."),
     ];
 }
