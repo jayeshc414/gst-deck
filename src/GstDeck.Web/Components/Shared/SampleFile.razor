@@ -1,0 +1,15 @@
+@inherits PageBase
+@inject Demo Demo
+@inject ImportService Imports
+<Message Error="@Error" />
+@{ var files = Demo.For(W, Kind).ToList(); }
+@foreach (var f in files)
+{
+    <div class="bar sample"><button class="main" disabled="@(Busy || Disabled)" @onclick="() => Take(f)">Use the sample file</button><span class="muted">@f.Name <a href="/demo/file/@Demo.Files.IndexOf(f)" download>Look at it</a></span></div>
+}
+@if (files.Count == 0) { <p class="muted">The demo has no sample of this kind for @W.Client.Name and @W.Period.Label. Try <b>Sample Traders</b> for October 2026.</p> }
+<p class="muted"><Icon Name="lock" Size="15" /> Uploads are switched off in the demo, so that no real client data gets here.</p>
+@code {
+    [Parameter, EditorRequired] public Workspace W { get; set; } = default!; [Parameter] public FileKind Kind { get; set; } [Parameter] public bool Disabled { get; set; } [Parameter] public EventCallback<int> OnSaved { get; set; }
+    private Task Take(DemoFile f) => Run(async () => { int id; await using (var s = File.OpenRead(Path.Combine(Demo.Folder, f.Path))) id = (await Imports.StoreAsync(W.Id, Kind, f.Name, s, Me)).Id; await OnSaved.InvokeAsync(id); });
+}

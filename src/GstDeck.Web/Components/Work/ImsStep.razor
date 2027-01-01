@@ -8,7 +8,7 @@
 <Message Error="@Error" Done="@Done" />
 @if (_file is null || _again)
 {
-    @if (CanEdit) { <div class="card"><h2>Import the IMS file</h2><p>Use the file exactly as you downloaded it: JSON, Excel or zip.</p><Upload Text="Choose IMS file" Accept=".json,.xlsx,.xls,.zip" Url="@($"/api/upload/{W.Id}/Ims")" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
+    @if (CanEdit) { <div class="card"><h2>Import the IMS file</h2><p>Use the file exactly as you downloaded it: JSON, Excel or zip.</p><Upload Text="Choose IMS file" Accept=".json,.xlsx,.xls,.zip" W="W" Kind="FileKind.Ims" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
     else if (_file is null) { <div class="card"><p>No IMS file was imported for this month.</p></div> }
 }
 @if (_file is not null)

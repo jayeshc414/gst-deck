@@ -23,6 +23,14 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet build -c Release
       - run: dotnet test -c Release --no-build
+  # The online demo, built and started as on Render's free plan.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t gst-deck-demo .
+      - run: bash tools/check-demo.sh gst-deck-demo
   # Ready-to-run folders, so that the office PC does not need the .NET SDK.
   package:
     needs: test

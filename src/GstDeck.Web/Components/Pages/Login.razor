@@ -5,8 +5,31 @@
 @inject SignInManager<AppUser> Sign
 @inject UserService Users
 @inject NavigationManager Nav
+@inject Demo Demo
+@inject SignInLimit Limit
 @using Microsoft.AspNetCore.Identity
 <PageTitle>Sign in - GST Deck</PageTitle>
+@if (Demo.On)
+{
+    <div class="card"><h1>Look around GST Deck</h1>
+        <p>See how a firm does a month of GST for its clients: from the purchase files to a reviewed ITC register, with every step explained.</p>
+        @if (!Demo.Ready)
+        {
+            <div class="alert warn"><b>The demo has no password yet, so nobody can sign in.</b> If this is your demo: open its service on Render, choose <b>Environment</b>, set <span class="mono">DEMO_PASSWORD</span> to a new password of at least @DemoSite.PasswordLength characters, and save. The demo then starts again.</div>
+        }
+        else
+        {
+            <Message Error="@_error" />
+            @if (Again is not null && _error.Length == 0) { <div class="alert info">The demo had gone to sleep and started again. Enter the password once more.</div> }
+            <EditForm Model="Input" method="post" OnValidSubmit="Go" FormName="login">
+                <div class="picks one" role="radiogroup" aria-label="Look around as">@foreach (var (user, role, say) in Seats) { <label class="pick"><input type="radio" name="Input.Name" value="@user" checked="@(Input.Name == user || (Input.Name.Length == 0 && user == "staff"))" /><span><b>@role</b>@say</span></label> }</div>
+                <label>Password<InputText @bind-Value="Input.Password" type="password" autocomplete="current-password" autofocus /><span class="hint">The person who sent you this link has it.</span></label><br />
+                <button class="main">Open the demo</button>
+            </EditForm>
+        }
+    </div>
+    return;
+}
 <div class="card">
     <h1>Sign in</h1>
     <Message Error="@_error" />
@@ -19,18 +42,35 @@
 </div>
 @code {
     private string _error = "";
+    private static readonly (string User, string Role, string Say)[] Seats = [("staff", Roles.Staff, "Imports the files and decides what does not match"), ("reviewer", Roles.Reviewer, "Checks the finished month and approves it"), ("admin", Roles.Admin, "Can do everything, and sees the settings")];
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? Again { get; set; }
     [SupplyParameterFromForm] private Model Input { get; set; } = default!;
     [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
     protected override void OnInitialized() => Input ??= new();
     private sealed class Model { public string Name { get; set; } = ""; public string Password { get; set; } = ""; }
     private async Task Go()
     {
+        if (Demo.On) { await EnterDemo(); return; }
         var name = (Input.Name ?? "").Trim(); var u = await Sign.UserManager.FindByNameAsync(name);
         // A closed user gets the same answer as a wrong password.
         var r = u is { IsActive: true } ? await Sign.PasswordSignInAsync(u, Input.Password ?? "", false, lockoutOnFailure: true) : SignInResult.Failed;
         var who = new Actor(u?.Id ?? "", u?.DisplayName ?? name[..Math.Min(name.Length, 100)], []);
         await Users.LogAsync(who, r.Succeeded ? "Signed in" : r.IsLockedOut ? "Sign-in refused: too many tries" : "Sign-in failed", "");
         if (!r.Succeeded) { _error = r.IsLockedOut ? "Too many wrong tries. Wait 10 minutes, or ask your admin to reset the password." : "The user name or password is wrong."; return; }
-        Nav.NavigateTo(ReturnUrl is { } to && to.StartsWith('/') && !to.StartsWith("//") && !to.StartsWith("/\\") ? to : "/", forceLoad: true);
+        Open();
+    }
+    private void Open() => Nav.NavigateTo(ReturnUrl is { } to && to.StartsWith('/') && !to.StartsWith("//") && !to.StartsWith("/\\") ? to : "/", forceLoad: true);
+
+    // Everybody shares these accounts, so a wrong password locks nobody out. The visitor who guesses has to wait.
+    private async Task EnterDemo()
+    {
+        var visitor = SignInLimit.Visitor(Http); var name = DemoSite.People.FirstOrDefault(p => p == Input.Name) ?? "staff";
+        if (!Demo.Ready || !Limit.Enter(visitor)) { _error = "Too many wrong tries. Wait 10 minutes and try again."; return; }
+        var u = await Sign.UserManager.FindByNameAsync(name);
+        if (u is null || !(await Sign.PasswordSignInAsync(u, (Input.Password ?? "").Trim(), false, lockoutOnFailure: false)).Succeeded) { _error = "That password is wrong. Ask the person who sent you the link."; return; }
+        Limit.Right(visitor);
+        await Users.LogAsync(new Actor(u.Id, u.DisplayName, []), "Signed in", "");
+        Open();
     }
 }

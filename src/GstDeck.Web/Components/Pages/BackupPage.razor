@@ -3,8 +3,10 @@
 @inherits PageBase
 @inject IBackupService Svc
 @inject DataPaths Paths
+@inject Demo Demo
 <PageTitle>Backup - GST Deck</PageTitle>
 <PageHead Title="Backup and restore"><Sub>Protects the firm's work if this PC fails or something is changed by mistake.</Sub></PageHead><Message Error="@Error" Done="@Done" />
+@if (Demo.On) { <div class="card"><p class="alert info">Backups are switched off in the demo.</p><p>In the office, GST Deck makes a backup every day while it runs: one zip with the database and all uploaded files. The admin can also make one by hand, download it to another drive, and put an earlier one back here.</p></div> return; }
 <div class="card"><p>A backup is one zip with the database and all uploaded files. One is made every day while the app runs. They are kept on this PC in <span class="mono">@Paths.Backups</span>.</p>
     <p class="alert warn">If this PC fails, backups on it are lost too. Download one often and keep it on another drive. A backup holds client data and is not encrypted, so keep it safe.</p>
     <div class="bar"><button class="main" disabled="@Busy" @onclick="Make">@(Busy ? "Working…" : "Make a backup now")</button><Upload Text="Add a backup file" Accept=".zip" Url="/api/backup" OnSaved="_ => LoadAsync()" /></div></div>

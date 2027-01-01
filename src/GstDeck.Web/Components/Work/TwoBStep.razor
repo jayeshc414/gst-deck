@@ -5,7 +5,7 @@
 <Message Error="@Error" Done="@Done" />
 @if (_file is null || _again)
 {
-    @if (CanEdit) { <div class="card"><h2>Import GSTR-2B</h2><p>Use the file exactly as you downloaded it for <b>@Show.Month(W.Period.LastMonth)</b>: JSON, Excel or zip. A file of another client or month is refused.</p><Upload Text="Choose GSTR-2B file" Accept=".json,.xlsx,.xls,.zip" Url="@($"/api/upload/{W.Id}/Gstr2b")" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
+    @if (CanEdit) { <div class="card"><h2>Import GSTR-2B</h2><p>Use the file exactly as you downloaded it for <b>@Show.Month(W.Period.LastMonth)</b>: JSON, Excel or zip. A file of another client or month is refused.</p><Upload Text="Choose GSTR-2B file" Accept=".json,.xlsx,.xls,.zip" W="W" Kind="FileKind.Gstr2b" Disabled="Busy" OnSaved="Import" />@if (Busy) { <p>Reading and matching…</p> }</div> }
     else if (_file is null) { <div class="card"><p>GSTR-2B was not imported for this month.</p></div> }
 }
 @if (_file is not null)

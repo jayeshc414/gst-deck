@@ -121,7 +121,7 @@ public sealed partial class SalesService
             if (again.Count > 0) warn.Add($"{again.Count:N0} document{(again.Count == 1 ? " is" : "s are")} in a monthly file (IFF) of this quarter that is filed. {(again.Count == 1 ? "It was" : "They were")} not taken in again.");
             var batch = new ImportBatch
             {
-                WorkspaceId = w.Id, FileId = f.Id, Kind = kind, Month = month, IsCurrent = true, Rows = lines.Count, ImportedBy = who.Name, ImportedAt = DateTime.UtcNow, TotalsJson = JsonSerializer.Serialize(data.Totals), WarningsJson = JsonSerializer.Serialize(warn),
+                WorkspaceId = w.Id, FileId = f.Id, Kind = kind, Month = month, IsCurrent = true, Rows = lines.Count, ImportedBy = who.Name, ImportedAt = Clock.Now, TotalsJson = JsonSerializer.Serialize(data.Totals), WarningsJson = JsonSerializer.Serialize(warn),
                 DetailJson = Pack.Write(new SalesDetail { Earlier = pick.Earlier, Map = map, Tally = data.Tally, Notes = data.Notes, Cancelled = data.Cancelled, Skipped = again.Count }),
             };
             db.Batches.Add(batch);
@@ -195,7 +195,7 @@ public sealed partial class SalesService
             var all = await db.SalesAnswers.Where(a => a.ClientId == clientId && a.Kind == kind).ToListAsync(); var a1 = all.FirstOrDefault(a => a.Text.Equals(subject, StringComparison.OrdinalIgnoreCase));
             var was = a1 is null ? "" : $" (was {SayAnswer(kind, a1.Value)})";
             if (a1 is null) db.SalesAnswers.Add(a1 = new SalesAnswerRow { ClientId = clientId, Kind = kind, Text = subject });
-            (a1.Value, a1.DecidedBy, a1.DecidedAt) = (value, who.Name, DateTime.UtcNow);
+            (a1.Value, a1.DecidedBy, a1.DecidedAt) = (value, who.Name, Clock.Now);
             db.Log(who, "Answer saved for the client", $"{subject.TrimEnd('|')}: {SayAnswer(kind, value)}{was}", clientId, r.WorkspaceId);
             await db.SaveChangesAsync();
         }

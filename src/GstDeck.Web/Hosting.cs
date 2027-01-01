@@ -13,30 +13,6 @@ using Microsoft.Extensions.Options;
 
 namespace GstDeck.Web;
 
-public static class Startup
-{
-    public static async Task PrepareAsync(IServiceProvider sp, string rulesFile)
-    {
-        var paths = sp.GetRequiredService<DataPaths>();
-        foreach (var f in Directory.GetFiles(paths.Temp)) File.Delete(f); // uploads cut off by a stop
-        var dbf = sp.GetRequiredService<IDbContextFactory<AppDb>>();
-        await using (var db = await dbf.CreateDbContextAsync())
-        {
-            var update = (await db.Database.GetPendingMigrationsAsync()).Any() && (await db.Database.GetAppliedMigrationsAsync()).Any();
-            var saved = update ? await sp.GetRequiredService<IBackupService>().BeforeUpdateAsync() : "";
-            await db.Database.MigrateAsync();
-            if (update) { db.Log(Actor.System, "App updated", $"The database was changed for the new version. The state before it was saved as {Path.GetFileName(saved)}"); await db.SaveChangesAsync(); }
-            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL");
-        }
-        await using (var scope = sp.CreateAsyncScope())
-        {
-            var rm = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-            foreach (var r in Roles.All) if (!await rm.RoleExistsAsync(r)) await rm.CreateAsync(new IdentityRole(r));
-        }
-        await sp.GetRequiredService<RuleService>().SeedAsync(await File.ReadAllTextAsync(rulesFile));
-    }
-}
-
 public sealed class DailyBackup(IBackupService backups, SettingsService settings, ILogger<DailyBackup> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -102,7 +78,7 @@ public static class Endpoints
             return await Guard(c, af, async who =>
             {
                 who.Need(who.IsAdmin, "add a backup file");
-                var file = $"gstdeck-{Clock.Local(DateTime.UtcNow):yyyyMMdd-HHmmss-fff}-uploaded.zip"; var tmp = Path.Combine(paths.Temp, Guid.NewGuid() + ".zip");
+                var file = $"gstdeck-{Clock.Local(Clock.Now):yyyyMMdd-HHmmss-fff}-uploaded.zip"; var tmp = Path.Combine(paths.Temp, Guid.NewGuid() + ".zip");
                 try { await using (var f = File.Create(tmp)) await c.Request.Body.CopyToAsync(f, c.RequestAborted); File.Move(tmp, Path.Combine(paths.Backups, file)); }
                 finally { File.Delete(tmp); }
                 await users.LogAsync(who, "Backup file added", file);
@@ -125,7 +101,7 @@ public static class Endpoints
         app.MapGet("/download/rules/{id:int}", async (int id, RuleService rules) => (await rules.VersionsAsync()).FirstOrDefault(r => r.Id == id) is { } r ? Results.File(System.Text.Encoding.UTF8.GetBytes(r.Json), "application/json", $"gst-rules-{r.Version}.json") : Results.NotFound());
         app.MapGet("/download/backup/{name}", (string name, IBackupService b) => b.List().FirstOrDefault(f => f.Name == name) is { } f ? Results.File(f.FullName, "application/zip", f.Name) : Results.NotFound()).RequireAuthorization(p => p.RequireRole(Roles.Admin));
 
-        app.MapPost("/logout", async (HttpContext c, SignInManager<AppUser> sm) => { await sm.SignOutAsync(); return Results.LocalRedirect("/login"); });
+        app.MapPost("/logout", async (HttpContext c, SignInManager<AppUser> sm) => { await sm.SignOutAsync(); return Results.LocalRedirect("/login"); }).AllowAnonymous(); // also when the session has ended
     }
 
     private static void Unlimited(HttpContext c) { if (c.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } f) f.MaxRequestBodySize = MaxUpload; if (c.Features.Get<IHttpMinRequestBodyDataRateFeature>() is { } r) r.MinDataRate = null; }

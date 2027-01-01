@@ -18,6 +18,8 @@ Stage 1 covers purchases, input tax credit (ITC) and a status board for all clie
 
 Each client also has a filing route for GSTR-1: GST portal or TallyPrime. The files for both come with the sales stage. They are not built yet.
 
+**To show it to someone**, put the demo online. It has made-up data only and runs on a free host: [the steps](docs/DEPLOY.md).
+
 ## Run it with a ready-made package
 
 Each successful run of the *CI* workflow on GitHub makes packages under **Actions > the run > Artifacts**. They need nothing else installed.
@@ -101,7 +103,9 @@ Due dates, limits, rates and blocked credit are in [`rules/gst-rules.json`](rule
 
 ```
 dotnet test
-dotnet run --project tools/GstDeck.Samples      # makes the sample files again
+dotnet run --project tools/GstDeck.Samples                      # makes the sample files again
+dotnet run --project tools/GstDeck.Samples -- demo out/demo     # makes the made-up firm of the online demo
+docker build -t gst-deck-demo . && bash tools/check-demo.sh gst-deck-demo
 ```
 
 | Folder | What is in it |
@@ -109,7 +113,7 @@ dotnet run --project tools/GstDeck.Samples      # makes the sample files again
 | `src/GstDeck.Core` | Rules, imports, matching and checks. No database, no web |
 | `src/GstDeck.Data` | Database, stored files, decisions, review, backup and Excel |
 | `src/GstDeck.Web` | Screens and sign-in |
-| `tools/GstDeck.Samples` | Makes the made-up sample files |
-| `docs` | [Plan](docs/PLAN.md), [decisions](docs/DECISIONS.md) and [filing routes for GSTR-1](docs/FILING-ROUTES.md) |
+| `tools/GstDeck.Samples` | Makes the made-up sample files and the demo's made-up firm |
+| `docs` | [Plan](docs/PLAN.md), [decisions](docs/DECISIONS.md), [filing routes for GSTR-1](docs/FILING-ROUTES.md) and [the online demo](docs/DEPLOY.md) |
 
 Never put real client files in this repository.

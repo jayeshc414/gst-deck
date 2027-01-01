@@ -118,7 +118,7 @@ public class AppDb(DbContextOptions<AppDb> options) : IdentityDbContext<AppUser>
     }
 
     public void Log(Actor who, string action, string details, int? clientId = null, int? workspaceId = null) =>
-        Audit.Add(new AuditEntry { At = DateTime.UtcNow, UserId = who.Id, UserName = who.Name, Action = action, Details = details, ClientId = clientId, WorkspaceId = workspaceId });
+        Audit.Add(new AuditEntry { At = Clock.Now, UserId = who.Id, UserName = who.Name, Action = action, Details = details, ClientId = clientId, WorkspaceId = workspaceId });
 }
 
 /// <summary>Used only by "dotnet ef migrations".</summary>
@@ -143,11 +143,17 @@ public sealed class UserException(string message) : Exception(message);
 
 public static class Clock
 {
+    private sealed record Moved(DateOnly Day, TimeSpan By);
     private static readonly AsyncLocal<DateOnly?> Set = new();
+    private static Moved? _moved;
     /// <summary>Only for tests: the day that counts as today for everything that one test calls. Null is the real day.</summary>
     public static DateOnly? Pretend { get => Set.Value; set => Set.Value = value; }
+    /// <summary>Only for the demo and its made-up data: the whole app takes this Indian date and time for now. The time goes on, the day stands still. Null is the real time.</summary>
+    public static void MoveTo(DateTime? india) => _moved = india is { } t ? new(DateOnly.FromDateTime(t), t.AddMinutes(-330) - DateTime.UtcNow) : null;
     /// <summary>Due dates follow the Indian calendar, whatever the computer is set to.</summary>
-    public static DateOnly Today => Set.Value ?? DateOnly.FromDateTime(DateTime.UtcNow.AddMinutes(330));
+    public static DateOnly Today => Set.Value ?? _moved?.Day ?? DateOnly.FromDateTime(Local(DateTime.UtcNow));
+    /// <summary>The time to store, in UTC.</summary>
+    public static DateTime Now => DateTime.UtcNow + (_moved?.By ?? default);
     public static DateTime Local(DateTime utc) => utc.AddMinutes(330);
     public static string Show(DateTime? utc) => utc is { } t ? Local(t).ToString("dd MMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "";
 }

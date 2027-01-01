@@ -17,7 +17,7 @@ public interface IBackupService
     Task DailyAsync(int keep);
 }
 
-public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths paths, RuleService rules) : IBackupService
+public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths paths, RuleService rules, Demo demo) : IBackupService
 {
     private const string DbEntry = "gstdeck.db", ManifestEntry = "manifest.json";
     private static readonly SemaphoreSlim One = new(1, 1);
@@ -27,7 +27,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
 
     public async Task<string> CreateAsync(string label, Actor who, CancellationToken ct = default)
     {
-        who.Need(who.IsAdmin, "make a backup");
+        who.Need(who.IsAdmin, "make a backup"); demo.Refuse("make a backup");
         await One.WaitAsync(ct);
         try
         {
@@ -49,7 +49,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
 
     private async Task<string> WriteAsync(string label, CancellationToken ct, bool databaseOnly = false)
     {
-        var name = $"gstdeck-{Clock.Local(DateTime.UtcNow):yyyyMMdd-HHmmss-fff}-{label}.zip";
+        var name = $"gstdeck-{Clock.Local(Clock.Now):yyyyMMdd-HHmmss-fff}-{label}.zip";
         var copy = Path.Combine(paths.Temp, Guid.NewGuid() + ".db"); var part = Path.Combine(paths.Temp, name + ".part");
         try
         {
@@ -66,7 +66,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
                 await zip.CreateEntryFromFileAsync(copy, DbEntry, CompressionLevel.Fastest, ct);
                 foreach (var f in files) await zip.CreateEntryFromFileAsync(f, "files/" + Path.GetRelativePath(paths.Files, f).Replace('\\', '/'), CompressionLevel.Fastest, ct);
                 await using var m = zip.CreateEntry(ManifestEntry).Open();
-                await JsonSerializer.SerializeAsync(m, new Manifest("GstDeck", DateTime.UtcNow, await HashAsync(copy, ct), files.Length), cancellationToken: ct);
+                await JsonSerializer.SerializeAsync(m, new Manifest("GstDeck", Clock.Now, await HashAsync(copy, ct), files.Length), cancellationToken: ct);
             }
             var final = Path.Combine(paths.Backups, name);
             File.Move(part, final);
@@ -80,7 +80,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
     /// <summary>Checks the backup fully, saves the present state, then puts the backup in place.</summary>
     public async Task RestoreAsync(string zipPath, Actor who, CancellationToken ct = default)
     {
-        who.Need(who.IsAdmin, "restore a backup");
+        who.Need(who.IsAdmin, "restore a backup"); demo.Refuse("restore a backup");
         await One.WaitAsync(ct);
         var work = Directory.CreateDirectory(Path.Combine(paths.Temp, "restore-" + Guid.NewGuid())).FullName;
         try
@@ -146,7 +146,7 @@ public sealed class SqliteBackupService(IDbContextFactory<AppDb> dbf, DataPaths 
     /// <summary>One backup a day, made when the app starts or the day changes. Only automatic ones are cleaned up.</summary>
     public async Task DailyAsync(int keep)
     {
-        var today = Clock.Local(DateTime.UtcNow).ToString("yyyyMMdd");
+        var today = Clock.Local(Clock.Now).ToString("yyyyMMdd");
         if (!List().Any(f => f.Name.StartsWith($"gstdeck-{today}", StringComparison.Ordinal) && f.Name.EndsWith("-daily.zip", StringComparison.Ordinal))) await CreateAsync("daily", Actor.System);
         foreach (var f in List().Where(f => f.Name.EndsWith("-daily.zip", StringComparison.Ordinal)).Skip(keep)) f.Delete();
     }

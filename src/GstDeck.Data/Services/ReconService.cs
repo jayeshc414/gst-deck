@@ -126,7 +126,7 @@ public sealed class ReconService(IDbContextFactory<AppDb> dbf, RuleService rules
         foreach (var f in Eligibility.Run(lines, earlier, results2b, decidedBefore, period, due, next, book)) Add(f);
 
         await SaveFindings(db, w, findings, who, ct);
-        (w.MatchedAt, w.RulesVersion, w.Stale) = (DateTime.UtcNow, book.Version, false);
+        (w.MatchedAt, w.RulesVersion, w.Stale) = (Clock.Now, book.Version, false);
         // Later periods used this one's result, so they must be matched again.
         foreach (var later in await db.Workspaces.Where(x => x.ClientId == w.ClientId && x.Start > w.Start && x.Stage != Stage.Reviewed && x.MatchedAt != null).ToListAsync(ct)) later.Stale = true;
         db.Matches.AddRange(rows);

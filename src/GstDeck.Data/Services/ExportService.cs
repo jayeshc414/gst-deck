@@ -96,7 +96,7 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
     private static void Summary(IXLWorksheet s, string title, Workspace w, List<PurchaseLine> lines, List<MatchRow> recs, string where, Dictionary<long, string> status, List<FindingRow> finds, List<ImportBatch> batches)
     {
         s.Cell(1, 1).Value = title; s.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(14);
-        s.Cell(2, 1).Value = $"Stage: {w.Stage switch { Stage.InReview => "In review", Stage.Reviewed => $"Reviewed by {w.ReviewedBy}", Stage.DataReceived => "Data received", Stage.NotStarted => "Not started", _ => "Working" }}. Made on {Clock.Show(DateTime.UtcNow)}. Rules version {w.RulesVersion}.";
+        s.Cell(2, 1).Value = $"Stage: {w.Stage switch { Stage.InReview => "In review", Stage.Reviewed => $"Reviewed by {w.ReviewedBy}", Stage.DataReceived => "Data received", Stage.NotStarted => "Not started", _ => "Working" }}. Made on {Clock.Show(Clock.Now)}. Rules version {w.RulesVersion}.";
         s.Cell(3, 1).Value = "This shows what is in the books and what people decided. Confirm eligibility before filing.";
         var row = 5;
         void Block(string name, string[] heads, IEnumerable<object?[]> data)

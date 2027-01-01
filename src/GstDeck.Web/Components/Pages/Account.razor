@@ -5,8 +5,10 @@
 @inject SignInManager<AppUser> Sign
 @inject UserService Users
 @inject NavigationManager Nav
+@inject Demo Demo
 @using Microsoft.AspNetCore.Identity
 <PageTitle>Change password - GST Deck</PageTitle>
+@if (Demo.On) { <div class="card"><h1>Change your password</h1><p>All visitors share the demo's password, so it cannot be changed here.</p><p><a href="/">Back</a></p></div> return; }
 <div class="card">
     <h1>Change your password</h1>
     @if (Http.User.HasClaim(AppClaims.MustChange, "1")) { <p class="alert info">Your admin set this password. Choose your own to go on.</p> }
@@ -28,6 +30,7 @@
     {
         try
         {
+            Demo.Refuse("change a password");
             if (Input.New != Input.Again) throw new UserException("The two new passwords are not the same.");
             if (Input.New == Input.Old) throw new UserException("Choose a password that is different from the present one.");
             var u = await Sign.UserManager.GetUserAsync(Http.User) ?? throw new UserException("Sign in again.");

@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject Demo Demo
 <a class="skip" href="#content">Skip to the page</a>
 <div class="shell">
     <aside class="side">
@@ -13,18 +14,19 @@
                 <NavLink href="/users"><Icon Name="users" /> Users</NavLink>
                 <NavLink href="/settings"><Icon Name="settings" /> Settings</NavLink>
                 <NavLink href="/backup"><Icon Name="backup" /> Backup</NavLink>
-                <NavLink href="/network"><Icon Name="lock" /> Office network</NavLink>
+                @if (!Demo.On) { <NavLink href="/network"><Icon Name="lock" /> Office network</NavLink> }
             </AuthorizeView>
         </nav>
         <nav class="low" aria-label="Help"><NavLink href="/help"><Icon Name="help" /> Help and GST terms</NavLink></nav>
         <AuthorizeView>
             <Authorized Context="a">
                 <div class="who"><div><b>@AppClaims.Actor(a.User).Name</b><span>@string.Join(", ", AppClaims.Actor(a.User).RoleNames)</span></div>
-                    <a href="/account">Password</a><form method="post" action="/logout"><AntiforgeryToken /><button class="link">Sign out</button></form></div>
+                    @if (!Demo.On) { <a href="/account">Password</a> }<form method="post" action="/logout"><AntiforgeryToken /><button class="link">Sign out</button></form></div>
             </Authorized>
         </AuthorizeView>
     </aside>
     <main id="content">
+        <DemoBar Live="true" />
         <ErrorBoundary @ref="_errors">
             <ChildContent>@Body</ChildContent>
             <ErrorContent><div class="alert bad">Something went wrong and this step may not be finished. Work you saved before is safe. <button class="small" @onclick="() => _errors?.Recover()">Try again</button></div></ErrorContent>

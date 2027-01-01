@@ -111,7 +111,7 @@ A deadline extension announced after 31 December 2026 needs a new rules file.
 ## Technology
 
 - **.NET 10, Blazor Server, EF Core and SQLite**, as proposed. There was no strong reason to change.
-- **SQL Server later**: the queries avoid SQLite-only features. It needs the provider line in `Program.cs`, new migrations, and its own backup service behind `IBackupService`. It has not been tried.
+- **SQL Server later**: the queries avoid SQLite-only features. It needs the provider line in `AppSetup.cs`, new migrations, and its own backup service behind `IBackupService`. It has not been tried.
 - Amounts are kept as exact decimals, never as floating point.
 - Tally XML is read as a stream. A test reads 60,000 vouchers within a memory limit.
 - **Before an app update changes the database, a copy of it is saved** and listed on the Backup page.
@@ -125,6 +125,17 @@ A deadline extension announced after 31 December 2026 needs a new rules file.
 - Every page needs a sign-in. The first-setup page opens only on the PC itself.
 - Five wrong passwords lock an account for 10 minutes. Passwords need at least 10 characters.
 - Pages load nothing from other sites.
+
+## Online demo
+
+[Put the demo online](DEPLOY.md) has the steps.
+
+- **Render's free plan in a container**, as asked. The same container runs on any other host.
+- **Visitors use sample files and cannot upload their own.** A banner alone would not keep real client data out.
+- **The made-up firm is prepared when the container is built**, by the app's own services. A start only copies it, so the demo wakes up quickly and always begins the same way.
+- **One password for three roles.** The owner sets it on Render. Without a good one, the demo starts but nobody can sign in. No default password exists.
+- **Wrong passwords slow down the visitor, not the account.** Everybody shares the accounts, so a lock would let one stranger shut out all others.
+- **The demo's day stands still at 17 November 2026**, so that its due dates and stages always fit.
 
 ## Left for later
 

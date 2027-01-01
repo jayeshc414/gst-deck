@@ -21,7 +21,7 @@ public static class SampleSet
     private const string AshaN = "Sample Asha Steels", BharatN = "Sample Bharat Tools", ChitraN = "Sample Chitra Papers", DeepaN = "Sample Deepa Services", OverseasN = "Sample Overseas Parts";
 
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
-    private sealed record Doc(string Ctin, string Name, string Kind, string No, DateOnly Date, decimal Taxable, decimal Cgst, decimal Sgst, decimal Igst, string Pos = "29", bool Rejected = false, bool InIms = true, string Avail = "Y", string Reason = "", bool Rcm = false);
+    internal sealed record Doc(string Ctin, string Name, string Kind, string No, DateOnly Date, decimal Taxable, decimal Cgst, decimal Sgst, decimal Igst, string Pos = "29", bool Rejected = false, bool InIms = true, string Avail = "Y", string Reason = "", bool Rcm = false);
 
     // What the portal has for October 2026.
     private static readonly Doc[] Portal =
@@ -94,7 +94,7 @@ public static class SampleSet
         File.WriteAllText(P("expected.json"), Json(Answers));
     }
 
-    private static string Json(object o) => JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }).Replace("\r\n", "\n") + "\n";
+    internal static string Json(object o) => JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }).Replace("\r\n", "\n") + "\n";
     private static string Dm(DateOnly d) => d.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
 
     // ---- Tally -----------------------------------------------------------
@@ -167,20 +167,23 @@ public static class SampleSet
     }
 
     // ---- portal files ----------------------------------------------------
-    private static object ImsJson()
+    private static object ImsJson() => Ims(Client, "102026", Portal, true);
+
+    internal static object Ims(string gstin, string period, IEnumerable<Doc> docs, bool import)
     {
-        List<object> List(string kind) => Portal.Where(d => d.Kind == kind && d.InIms).Select(d => (object)new Dictionary<string, object>
+        List<object> List(string kind) => docs.Where(d => d.Kind == kind && d.InIms).Select(d => (object)new Dictionary<string, object>
         {
             ["stin"] = d.Ctin, ["trdnm"] = d.Name, [kind == "cn" ? "nt_num" : "inum"] = d.No, [kind == "cn" ? "nt_dt" : "idt"] = Dm(d.Date), ["val"] = d.Taxable + d.Cgst + d.Sgst + d.Igst, ["txval"] = d.Taxable,
-            ["iamt"] = d.Igst, ["camt"] = d.Cgst, ["samt"] = d.Sgst, ["cess"] = 0, ["pos"] = d.Pos, ["rtnprd"] = "102026", ["srcform"] = "R1", ["srcfilstatus"] = "Filed", ["action"] = "N", ["ispendactblocked"] = "N",
+            ["iamt"] = d.Igst, ["camt"] = d.Cgst, ["samt"] = d.Sgst, ["cess"] = 0, ["pos"] = d.Pos, ["rtnprd"] = period, ["srcform"] = "R1", ["srcfilstatus"] = "Filed", ["action"] = "N", ["ispendactblocked"] = "N",
         }).ToList();
-        return new { rgstin = Client, rtnprd = "102026", b2b = List("inv"), b2bcn = List("cn"),
-            impg = new[] { new { boenum = BoeNo, boedt = "21-10-2026", portcode = Port, txval = 260000, igst = 46800, cess = 0, action = "N", srcfilstatus = "Filed" } } };
+        var all = new Dictionary<string, object> { ["rgstin"] = gstin, ["rtnprd"] = period, ["b2b"] = List("inv"), ["b2bcn"] = List("cn") };
+        if (import) all["impg"] = new[] { new { boenum = BoeNo, boedt = "21-10-2026", portcode = Port, txval = 260000, igst = 46800, cess = 0, action = "N", srcfilstatus = "Filed" } };
+        return all;
     }
 
     private static object Gstr2bJson() => Wrap(Client, "102026", "14-11-2026", Portal, true);
 
-    private static object Wrap(string gstin, string period, string made, IEnumerable<Doc> docs, bool import)
+    internal static object Wrap(string gstin, string period, string made, IEnumerable<Doc> docs, bool import)
     {
         var all = docs.ToList();
         List<object> Sec(string kind, bool rejected) => all.Where(d => d.Kind == kind && d.Rejected == rejected).GroupBy(d => (d.Ctin, d.Name)).Select(g => (object)new Dictionary<string, object>

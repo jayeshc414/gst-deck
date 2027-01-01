@@ -38,7 +38,7 @@ public sealed partial class SalesService
                 if (f.From == f.To) { if (row is null) continue; db.SalesFixes.Remove(row); } // back to what the file says
                 else if (row is null) db.SalesFixes.Add(row = new SalesFixRow { WorkspaceId = r.WorkspaceId, DocKey = f.DocKey, Field = f.Field, From = f.From });
                 else if (row.To == f.To && row.Remark == remark) continue;
-                (row!.To, row.Remark, row.Document, row.By, row.At) = (f.To, remark, Cut(doc), who.Name, DateTime.UtcNow);
+                (row!.To, row.Remark, row.Document, row.By, row.At) = (f.To, remark, Cut(doc), who.Name, Clock.Now);
                 db.Log(who, "Sales corrected", $"{doc}. {(f.From == f.To ? $"{SalesFixes.Label(field)}: back to what the file says" : Words(f))}. {remark}", r.Workspace.ClientId, r.WorkspaceId);
                 changed++;
             }
@@ -82,7 +82,7 @@ public sealed partial class SalesService
         foreach (var f in rows)
         {
             db.Log(who, "Sales question decided", $"{f.Title}, {f.Party} {f.DocNo}: {Label(f.Decision)} to {Label(decision)}{(remark.Length > 0 ? $". {remark}" : "")}", r.Workspace.ClientId, r.WorkspaceId);
-            (f.Decision, f.Remark, f.DecidedBy, f.DecidedAt) = (decision, remark, decision == Decision.None ? "" : who.Name, decision == Decision.None ? null : DateTime.UtcNow);
+            (f.Decision, f.Remark, f.DecidedBy, f.DecidedAt) = (decision, remark, decision == Decision.None ? "" : who.Name, decision == Decision.None ? null : Clock.Now);
         }
     }, run: false);
 
@@ -102,7 +102,7 @@ public sealed partial class SalesService
     public Task SetBooksAsync(int returnId, SaleSum? totals, Actor who) => Change(returnId, who, (db, r) =>
     {
         NeedOpen(r);
-        r.BooksJson = totals is { } t ? Pack.Write(new BooksTotals { Sum = t, By = who.Name, At = DateTime.UtcNow }) : null; if (totals is not null) r.NoBooksNote = "";
+        r.BooksJson = totals is { } t ? Pack.Write(new BooksTotals { Sum = t, By = who.Name, At = Clock.Now }) : null; if (totals is not null) r.NoBooksNote = "";
         db.Log(who, totals is null ? "Totals of the books removed" : "Totals of the books typed", $"{r.Label}{(totals is { } s ? $": value {Money.Show(s.Taxable)}, IGST {Money.Show(s.Igst)}, CGST {Money.Show(s.Cgst)}, SGST {Money.Show(s.Sgst)}, cess {Money.Show(s.Cess)}" : "")}", r.Workspace.ClientId, r.WorkspaceId);
         return Task.CompletedTask;
     });
@@ -131,7 +131,7 @@ public sealed partial class SalesService
                 if (x.Total < 1 || x.Cancelled < 0 || x.Cancelled > x.Total) throw new UserException($"{x.From} to {x.To}: the total must be 1 or more, and not more than that can be cancelled.");
             }
             if (rows?.GroupBy(x => (x.Nature, x.From.ToUpperInvariant())).FirstOrDefault(g => g.Count() > 1)?.First() is { } twice) throw new UserException($"The series that starts with {twice.From} is there twice.");
-            r.IssuedJson = rows is null ? null : Pack.Write(new IssuedList { Print = print, Rows = rows, By = who.Name, At = DateTime.UtcNow });
+            r.IssuedJson = rows is null ? null : Pack.Write(new IssuedList { Print = print, Rows = rows, By = who.Name, At = Clock.Now });
             db.Log(who, rows is null ? "List of documents set back to the numbers found" : "List of documents checked", $"{r.Label}{(rows is null ? "" : ": " + string.Join("; ", rows.Select(x => $"{IssuedRow.Natures[x.Nature]} {x.From} to {x.To}, {x.Total} issued, {x.Cancelled} cancelled")))}", r.Workspace.ClientId, r.WorkspaceId);
             return Task.CompletedTask;
         });
@@ -217,7 +217,7 @@ public sealed partial class SalesService
         var (stops, _) = await ReadyAsync(db, v);
         if (stops.Count > 0) throw new UserException(string.Join("\n", stops));
         r = await db.SalesReturns.SingleAsync(x => x.Id == returnId);
-        (r.Stage, r.SubmittedAt, r.SubmittedBy, r.SubmittedById, r.Packed) = (Stage.InReview, DateTime.UtcNow, who.Name, who.Id, Pack.Zip(await SnapshotAsync(db, v)));
+        (r.Stage, r.SubmittedAt, r.SubmittedBy, r.SubmittedById, r.Packed) = (Stage.InReview, Clock.Now, who.Name, who.Id, Pack.Zip(await SnapshotAsync(db, v)));
         db.Log(who, "Sent for review", $"{v.Return.Label}: {Say(v.Data)}", v.Client.Id, r.WorkspaceId);
     }, run: false);
 
@@ -270,7 +270,7 @@ public sealed partial class SalesService
         if (r.SubmittedById == who.Id && !(await settings.GetAsync()).AllowSelfApproval) throw new UserException("You sent this return for review, so someone else must approve it. An admin can change this under Settings.");
         var open = (await db.SalesFindings.Where(f => f.SalesReturnId == returnId && !f.Gone).ToListAsync()).Where(f => f.IsOpen).ToList();
         if (open.Count(f => f.ReviewerRemark.Length == 0) is > 0 and var bare) throw new UserException($"{Many(bare, "open question needs", "open questions need")} a reviewer remark first.");
-        (r.Stage, r.ReviewedAt, r.ReviewedBy, r.ReviewNote) = (Stage.Reviewed, DateTime.UtcNow, who.Name, note.Trim());
+        (r.Stage, r.ReviewedAt, r.ReviewedBy, r.ReviewNote) = (Stage.Reviewed, Clock.Now, who.Name, note.Trim());
         db.Log(who, "Approved", $"{r.Label}: {Say(SalesSnapshot.Of(r)!.Data)}, {Many(open.Count, "open question", "open questions")} with remarks. {note.Trim()}".TrimEnd(), r.Workspace.ClientId, r.WorkspaceId);
     }, run: false, needsStaff: false);
 

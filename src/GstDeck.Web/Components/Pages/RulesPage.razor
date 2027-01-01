@@ -1,6 +1,7 @@
 @page "/rules"
 @inherits PageBase
 @inject RuleService Svc
+@inject Demo Demo
 <PageTitle>Rules and dates - GST Deck</PageTitle>
 <PageHead Title="GST rules and due dates"><Sub>The dates and limits the app works with, and the official source of each one.</Sub></PageHead><Message Error="@Error" Done="@Done" />
 @if (_book is not null)
@@ -14,8 +15,9 @@
         <Row Context="r"><tr><td><b>@RuleText.Name(r.Key)</b></td><td class="nw">@Show.Date(r.From)</td><td class="nw">@Show.Date(r.To)</td><td class="reason">@RuleText.Say(r.Key, r.Value)</td><td class="reason">@if (r.SourceUrl.StartsWith("https://")) { <a href="@r.SourceUrl" target="_blank" rel="noopener noreferrer">@r.Source</a> } else { @r.Source }<div class="muted">@r.Note</div></td><td class="nw">@if (r.Confirmed) { <span class="tag green">checked @Show.Date(r.CheckedOn)</span> } else { <span class="tag amber">not confirmed</span> }</td></tr></Row></Paged>
 }
 <h2 style="margin-top:1.6rem">Versions</h2>
-@if (Me.IsAdmin) { <p>Download the file in use, change it, give it a new version, and load it here. A file with mistakes is refused and nothing changes. <InputFile OnChange="LoadFile" accept=".json" aria-label="Load a rules file" /></p> }
-<Paged Items="_versions"><Head><th>Version</th><th>Loaded by</th><th>When</th><th></th><th></th></Head><Row Context="v"><tr><td>@v.Version</td><td>@v.LoadedBy</td><td>@Clock.Show(v.LoadedAt)</td><td><a href="/download/rules/@v.Id" download>Download</a></td><td>@if (v.IsActive) { <span class="tag green">in use</span> } else if (Me.IsAdmin) { <ConfirmButton Class="small" Text="Use this version" OnYes="() => Use(v.Id)" /> }</td></tr></Row></Paged>
+@if (Demo.On) { <p class="muted">Loading another rules file is switched off in the demo. In the office, the admin does it here.</p> }
+else if (Me.IsAdmin) { <p>Download the file in use, change it, give it a new version, and load it here. A file with mistakes is refused and nothing changes. <InputFile OnChange="LoadFile" accept=".json" aria-label="Load a rules file" /></p> }
+<Paged Items="_versions"><Head><th>Version</th><th>Loaded by</th><th>When</th><th></th><th></th></Head><Row Context="v"><tr><td>@v.Version</td><td>@v.LoadedBy</td><td>@Clock.Show(v.LoadedAt)</td><td><a href="/download/rules/@v.Id" download>Download</a></td><td>@if (v.IsActive) { <span class="tag green">in use</span> } else if (Me.IsAdmin && !Demo.On) { <ConfirmButton Class="small" Text="Use this version" OnYes="() => Use(v.Id)" /> }</td></tr></Row></Paged>
 @code {
     private RuleBook? _book; private List<RuleSet> _versions = [];
     protected override async Task LoadAsync() { _book = await Svc.GetAsync(); _versions = await Svc.VersionsAsync(); }

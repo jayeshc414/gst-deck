@@ -61,7 +61,7 @@ public sealed class SettingsService(IDbContextFactory<AppDb> dbf)
 }
 
 /// <summary>Holds the active rules file. An admin can load a new version; old versions are kept.</summary>
-public sealed class RuleService(IDbContextFactory<AppDb> dbf)
+public sealed class RuleService(IDbContextFactory<AppDb> dbf, Demo demo)
 {
     private RuleBook? _book;
 
@@ -87,7 +87,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf)
 
     public async Task<RuleBook> LoadAsync(string json, Actor who)
     {
-        who.Need(who.IsAdmin, "load a rules file");
+        who.Need(who.IsAdmin, "load a rules file"); demo.Refuse("load a rules file");
         RuleBook book;
         try { book = RuleBook.Parse(json); } catch (RuleFileException e) { throw new UserException(e.Message); }
         await using var db = await dbf.CreateDbContextAsync();
@@ -99,7 +99,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf)
     private async Task AddAsync(AppDb db, RuleBook book, string json, Actor who, bool activate)
     {
         if (activate) foreach (var r in await db.RuleSets.Where(r => r.IsActive).ToListAsync()) r.IsActive = false;
-        db.RuleSets.Add(new RuleSet { Version = book.Version, Json = json, IsActive = activate, LoadedBy = who.Name, LoadedAt = DateTime.UtcNow });
+        db.RuleSets.Add(new RuleSet { Version = book.Version, Json = json, IsActive = activate, LoadedBy = who.Name, LoadedAt = Clock.Now });
         db.Log(who, "Rules file loaded", $"Version {book.Version}, {book.Rules.Count} rules, {book.Rules.Count(r => !r.Confirmed)} not confirmed{(activate ? "" : ". Not in use, because the firm's own file is active")}");
         await db.SaveChangesAsync();
         if (activate) _book = book;
@@ -107,7 +107,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf)
 
     public async Task ActivateAsync(int id, Actor who)
     {
-        who.Need(who.IsAdmin, "change the rules file");
+        who.Need(who.IsAdmin, "change the rules file"); demo.Refuse("change the rules file");
         await using var db = await dbf.CreateDbContextAsync();
         var all = await db.RuleSets.ToListAsync();
         var pick = all.Single(r => r.Id == id);
@@ -147,7 +147,7 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
         if (Gstin.Problem(edit.Gstin) is { } p) throw new UserException(p + ".");
         await using var db = await dbf.CreateDbContextAsync();
         if (await db.Clients.Where(c => c.Gstin == edit.Gstin && c.Id != edit.Id).Select(c => c.Name).FirstOrDefaultAsync() is { } other) throw new UserException($"This GSTIN already belongs to {other}.");
-        var c = edit.Id == 0 ? new Client { CreatedAt = DateTime.UtcNow } : await db.Clients.Include(x => x.Contacts).FirstOrDefaultAsync(x => x.Id == edit.Id) ?? throw new UserException("This client no longer exists.");
+        var c = edit.Id == 0 ? new Client { CreatedAt = Clock.Now } : await db.Clients.Include(x => x.Contacts).FirstOrDefaultAsync(x => x.Id == edit.Id) ?? throw new UserException("This client no longer exists.");
         var changes = new List<string>();
         void Set<T>(string name, T old, T now, Action<T> set, Func<T, string?>? show = null)
         {

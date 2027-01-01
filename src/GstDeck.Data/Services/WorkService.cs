@@ -101,7 +101,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
             if (decision != Decision.None && !Decisions.For(f.Code).Contains(decision)) throw new UserException($"\"{Decisions.Label(decision)}\" does not fit \"{f.Title}\".");
             if (decision != Decision.None && f.Suggested != Decision.None && decision != f.Suggested && remark.Length == 0) throw new UserException($"Write a remark, because the choice for \"{f.Title}\" ({f.DocNo}) is different from the suggestion.");
             db.Log(who, "Exception decided", $"{f.Title}, {f.Party} {f.DocNo}: {Decisions.Label(f.Decision)} to {Decisions.Label(decision)}{(remark.Length > 0 ? $". {remark}" : "")}", w.ClientId, id);
-            (f.Decision, f.Remark, f.DecidedBy, f.DecidedAt) = (decision, remark, decision == Decision.None ? "" : who.Name, decision == Decision.None ? null : DateTime.UtcNow);
+            (f.Decision, f.Remark, f.DecidedBy, f.DecidedAt) = (decision, remark, decision == Decision.None ? "" : who.Name, decision == Decision.None ? null : Clock.Now);
         }
     });
 
@@ -122,9 +122,9 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
             db.Log(who, "IMS action decided", $"{name}: {d?.Action ?? ImsAction.NoAction} to {action}{(remark.Length > 0 ? $". {remark}" : "")}", w.ClientId, id);
             if (action == ImsAction.NoAction) { if (d is not null) db.ImsDecisions.Remove(d); continue; }
             if (d is null) db.ImsDecisions.Add(d = new ImsDecision { WorkspaceId = id, Key = m.Key });
-            (d.Action, d.Remark, d.Fingerprint, d.DecidedBy, d.DecidedAt) = (action, remark, ReconService.Print(m.PortalDoc), who.Name, DateTime.UtcNow);
+            (d.Action, d.Remark, d.Fingerprint, d.DecidedBy, d.DecidedAt) = (action, remark, ReconService.Print(m.PortalDoc), who.Name, Clock.Now);
         }
-        w.ImsDecisionChangedAt = DateTime.UtcNow;
+        w.ImsDecisionChangedAt = Clock.Now;
         w.ImsDoneAt = null; w.ImsDoneBy = "";
         if (w.Stage < Stage.Working) w.Stage = Stage.Working;
     });
@@ -137,7 +137,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
             var left = await db.Matches.CountAsync(m => m.WorkspaceId == id && m.Source == PortalSource.Ims && m.PortalDocId != null && !db.ImsDecisions.Any(d => d.WorkspaceId == id && d.Key == m.Key));
             if (left > 0) throw new UserException($"{left} IMS records are not decided yet.");
         }
-        (w.ImsDoneAt, w.ImsDoneBy) = done ? ((DateTime?)DateTime.UtcNow, who.Name) : (null, "");
+        (w.ImsDoneAt, w.ImsDoneBy) = done ? ((DateTime?)Clock.Now, who.Name) : (null, "");
         db.Log(who, done ? "IMS actions taken on the portal and GSTR-2B recomputed" : "IMS done mark removed", "", w.ClientId, id);
     });
 
@@ -187,7 +187,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         who.Need(who.CanWork, "send a period for review"); NeedOpen(w);
         var (stops, _) = await ReadyAsync(db, w);
         if (stops.Count > 0) throw new UserException(string.Join("\n", stops));
-        (w.Stage, w.SubmittedAt, w.SubmittedBy, w.SubmittedById) = (Stage.InReview, DateTime.UtcNow, who.Name, who.Id);
+        (w.Stage, w.SubmittedAt, w.SubmittedBy, w.SubmittedById) = (Stage.InReview, Clock.Now, who.Name, who.Id);
         db.Log(who, "Sent for review", w.Period.Label, w.ClientId, id);
     });
 
@@ -214,7 +214,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         var open = (await db.Findings.Where(f => f.WorkspaceId == id && !f.Gone).ToListAsync()).Where(f => f.IsOpen).ToList();
         var bare = open.Count(f => f.ReviewerRemark.Length == 0);
         if (bare > 0) throw new UserException($"{bare} open exception{(bare == 1 ? " needs" : "s need")} a reviewer remark first.");
-        (w.Stage, w.ReviewedAt, w.ReviewedBy, w.ReviewNote) = (Stage.Reviewed, DateTime.UtcNow, who.Name, note.Trim());
+        (w.Stage, w.ReviewedAt, w.ReviewedBy, w.ReviewNote) = (Stage.Reviewed, Clock.Now, who.Name, note.Trim());
         db.Log(who, "Approved", $"{w.Period.Label}, {open.Count} open exceptions with remarks. {note}", w.ClientId, id);
     });
 
@@ -248,7 +248,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         var f = await db.Filings.FirstOrDefaultAsync(f => f.ClientId == clientId && f.Return == ret && f.Month == month);
         var old = f is null ? "" : $" (was {f.FiledOn:dd-MM-yyyy}, {f.Arn})";
         if (f is null) db.Filings.Add(f = new Filing { ClientId = clientId, Return = ret, Month = month });
-        (f.FiledOn, f.Arn, f.EnteredBy, f.EnteredAt) = (filedOn, arn, who.Name, DateTime.UtcNow);
+        (f.FiledOn, f.Arn, f.EnteredBy, f.EnteredAt) = (filedOn, arn, who.Name, Clock.Now);
         var ws = (await db.Workspaces.Where(w => w.ClientId == clientId && w.Start <= month && w.Start > month.AddMonths(-3)).ToListAsync()).FirstOrDefault(w => w.Period.Contains(month));
         var state = ret == ReturnType.Gstr3b && ws?.Stage != Stage.Reviewed ? ". The purchase work was not reviewed at that time" : ret is ReturnType.Gstr1 or ReturnType.Iff ? await sales.RecordAsync(db, f, portal, note, who) : "";
         db.Log(who, "Filing recorded", $"{Board.Name(ret)} for {month:MMM yyyy}, filed {filedOn:dd-MM-yyyy}, {arn}{old}{state}", clientId, ws?.Id);

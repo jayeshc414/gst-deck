@@ -360,7 +360,7 @@ public sealed partial class SalesService(IDbContextFactory<AppDb> dbf, RuleServi
             (row.Docs, row.Subject) = (string.Join('\n', f.Docs), Cut(f.Subject));
         }, (row, f) => db.Log(who, "Decision asked again", $"{f.Title}, {f.Party} {f.DocNo}: the values changed. It was \"{Decisions.Label(row.Decision)}\" by {row.DecidedBy}", v.Client.Id, r.WorkspaceId));
         var now = await db.SalesReturns.SingleAsync(x => x.Id == returnId, ct);
-        (now.CheckedAt, now.RulesVersion) = (DateTime.UtcNow, work.Setup.Rules.Version);
+        (now.CheckedAt, now.RulesVersion) = (Clock.Now, work.Setup.Rules.Version);
         await db.SaveChangesAsync(ct);
         return v;
     }

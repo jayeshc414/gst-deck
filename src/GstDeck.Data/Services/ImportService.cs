@@ -66,11 +66,11 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
             }
             if (size == 0) throw new UserException($"\"{name}\" is empty.");
             var safe = new string(Path.GetFileNameWithoutExtension(name).Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').Take(60).ToArray());
-            var rel = $"{w.Client.Gstin}/{w.Period.Key}/{ret.ToString().ToUpperInvariant()}/{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}-{safe}{ext}";
+            var rel = $"{w.Client.Gstin}/{w.Period.Key}/{ret.ToString().ToUpperInvariant()}/{Clock.Now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}-{safe}{ext}";
             var to = Full(rel);
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Move(tmp, to);
-            var row = new StoredFile { WorkspaceId = workspaceId, Kind = kind, Return = ret, OriginalName = name, Path = rel, Size = size, Sha256 = hash, UploadedBy = who.Name, UploadedAt = DateTime.UtcNow };
+            var row = new StoredFile { WorkspaceId = workspaceId, Kind = kind, Return = ret, OriginalName = name, Path = rel, Size = size, Sha256 = hash, UploadedBy = who.Name, UploadedAt = Clock.Now };
             db.Files.Add(row);
             using var _ = await locks.TakeAsync(w.ClientId, ct);
             if (sales) { var r = await SalesService.Gstr1Async(db, w, ct); r.DataReceivedOn ??= Clock.Today; if (r.Stage == Stage.NotStarted) r.Stage = Stage.DataReceived; }
@@ -175,7 +175,7 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
             if (tax && a.Use != LedgerUse.Output && head is null) throw new UserException($"Say if \"{ledger}\" is CGST, SGST, IGST or cess.");
             if (a.Rate is < 0 or > 100) throw new UserException($"The rate for \"{ledger}\" is not valid.");
             if (m is null) db.LedgerMaps.Add(m = new LedgerMap { ClientId = w.ClientId, Ledger = ledger });
-            (m.Use, m.Head, m.Rate, m.DecidedBy, m.DecidedAt) = (a.Use, head, a.Rate, who.Name, DateTime.UtcNow);
+            (m.Use, m.Head, m.Rate, m.DecidedBy, m.DecidedAt) = (a.Use, head, a.Rate, who.Name, Clock.Now);
             db.Log(who, "Ledger classified", $"{ledger}: {a.Use}{(head is null ? "" : $", {head}")}{(a.Rate is null ? "" : $", {a.Rate:0.##}%")}", w.ClientId, w.Id);
         }
         await db.SaveChangesAsync(ct);
@@ -246,7 +246,7 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
         }
         var batch = new ImportBatch
         {
-            WorkspaceId = w.Id, FileId = f.Id, Kind = f.Kind, IsCurrent = true, Rows = lines?.Count ?? docs!.Count, ImportedBy = who.Name, ImportedAt = DateTime.UtcNow,
+            WorkspaceId = w.Id, FileId = f.Id, Kind = f.Kind, IsCurrent = true, Rows = lines?.Count ?? docs!.Count, ImportedBy = who.Name, ImportedAt = Clock.Now,
             TotalsJson = JsonSerializer.Serialize(totals), DetailJson = detail, WarningsJson = JsonSerializer.Serialize(warnings),
         };
         db.Batches.Add(batch);

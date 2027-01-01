@@ -4,6 +4,7 @@
 @inject WorkService Works
 @inject NavigationManager Nav
 <PageTitle>Status board - GST Deck</PageTitle>
+<DemoTry />
 <PageHead Title="Status board"><Sub>Where every client stands for <b>@Show.Month(_month)</b>, and what is due next.</Sub>
     <ChildContent><button @onclick="() => Move(-1)" aria-label="Earlier month">◀</button><button @onclick="() => Move(1)" aria-label="Later month">▶</button>
         <label>Find a client<input @bind="_find" @bind:event="oninput" placeholder="Name or GSTIN" /></label><label class="line" style="padding-bottom:.5rem"><input type="checkbox" @bind="_mine" /> Only my clients</label></ChildContent></PageHead>

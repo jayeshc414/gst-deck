@@ -1,0 +1,8 @@
+@inject Demo Demo
+@if (Demo.On)
+{
+    <section class="card try" aria-label="Try it">
+        <h2>New here? Try one of these</h2><p class="muted">Each one opens the right page with the right role. If someone else already did a step, choose <b>Start over</b> above.</p>
+        <div class="flow">@foreach (var t in Demo.Try) { <form method="post" action="/demo/as"><AntiforgeryToken /><input type="hidden" name="to" value="@t.User" /><input type="hidden" name="back" value="@t.Page" /><h3>@t.Title</h3><p class="muted">@t.Say</p><button class="small main">@t.Button <Icon Name="arrow" Size="16" /></button></form> }</div>
+    </section>
+}

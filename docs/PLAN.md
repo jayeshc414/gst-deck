@@ -16,7 +16,11 @@ Stage 1 covers purchases, ITC and the status board. One office PC runs it; staff
 
 Each milestone is tested and pushed before the next starts. All six are finished.
 
-Added after them, for the sales stage: a **filing route** on each client (GST portal or TallyPrime), and the export layer that both routes plug into.
+Added after them:
+
+- A **filing route** on each client (GST portal or TallyPrime), and the export layer that both routes plug into.
+- **HTTPS** on the office network, with a certificate that the app makes itself.
+- An **online demo** with made-up data only. [Put the demo online](DEPLOY.md) has the steps.
 
 ## Order of work for one client and month
 
@@ -37,6 +41,15 @@ Added after them, for the sales stage: a **filing route** on each client (GST po
 | 4 | GSTR-3B and payment | `ReturnType.Gstr3b`, decisions stored per document, dated rules file |
 
 **Stage 2 makes GSTR-1 files for both routes**: the portal's JSON for clients on the GST portal route, and sales entries in XML for clients on the TallyPrime route. [Filing routes](FILING-ROUTES.md) has the format check, what could not be confirmed, and what each route needs before it starts.
+
+**Stage 2 is under way.** These parts are finished and tested, but have no screens yet, so neither the app nor the demo shows them:
+
+- Reading sales from Excel, CSV and Tally, with control totals.
+- The checks, the GSTR-1 tables and the document numbers.
+- The comparison with e-invoices and with the books.
+- The review, and the filing record with the portal's totals.
+
+Still to do: the files for both routes (the one for the portal is written but not tested), the sales screens, sample sales, and the sales part of the Excel workbook. After that, the demo gets sample sales too.
 
 Stage 4 is last because the 57th GST Council meeting (8 October 2026) recommended changes to how
 GSTR-3B is corrected, from the April 2027 return. They are recommendations, not yet law.

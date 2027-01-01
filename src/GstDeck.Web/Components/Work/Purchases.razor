@@ -17,9 +17,9 @@ else
         }
         <div class="cards">
             <div class="card"><h2>From Tally (XML)</h2><p>Best choice when the client uses TallyPrime. The app reads the tax ledgers directly.</p><p class="muted">Export the company data from Tally as XML with <b>all masters and all vouchers</b>. Very large files are fine.</p>
-                <Upload Text="Choose Tally XML" Accept=".xml" Url="@($"/api/upload/{W.Id}/TallyXml")" Disabled="Busy" OnSaved="Tally" />@if (Busy && _read > 0) { <p>@_read.ToString("N0") vouchers read…</p> }</div>
+                <Upload Text="Choose Tally XML" Accept=".xml" W="W" Kind="FileKind.TallyXml" Disabled="Busy" OnSaved="Tally" />@if (Busy && _read > 0) { <p>@_read.ToString("N0") vouchers read…</p> }</div>
             <div class="card"><h2>From Excel or CSV</h2><p>For any purchase register. You tell the app what each column is, once per client.</p><p class="muted">Needs at least the invoice number and the tax columns. Works with .xlsx, .xls and .csv.</p>
-                <Upload Text="Choose Excel or CSV" Accept=".xlsx,.xls,.csv" Url="@($"/api/upload/{W.Id}/PurchaseSheet")" Disabled="Busy" OnSaved="Preview" /></div>
+                <Upload Text="Choose Excel or CSV" Accept=".xlsx,.xls,.csv" W="W" Kind="FileKind.PurchaseSheet" Disabled="Busy" OnSaved="Preview" /></div>
             @if (_books.Count == 0) { <div class="card"><h2>No purchases this month</h2><p>If the client bought nothing, say so here. The month can then go on without a file.</p>@if (W.NoPurchasesNote.Length > 0) { <p><b>Marked:</b> @W.NoPurchasesNote</p><button @onclick='() => Act(() => Works.SetNoPurchasesAsync(W.Id, "", Me))'>Remove the mark</button> } else { <label>How do you know?<input @bind="_nil" placeholder="Client confirmed by phone" /></label><button style="margin-top:.6rem" disabled="@Busy" @onclick="Nil">Mark as no purchases</button> }</div> }
         </div>
         @if (_more) { <button @onclick="() => _more = false">Cancel</button> }

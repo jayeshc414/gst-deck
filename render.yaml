@@ -1,0 +1,15 @@
+# The online demo on Render's free plan. The steps, with every setting, are in docs/DEPLOY.md
+services:
+  - type: web
+    name: gst-deck-demo
+    runtime: docker
+    plan: free # without this line Render takes a paid plan
+    region: singapore # the nearest one to India; it cannot be changed later
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass # a new version goes online only after all tests on GitHub pass
+    buildFilter:
+      ignoredPaths: [".github/**", "docs/**", "tests/**", "**/*.md"]
+    envVars:
+      # Render asks for it once, when you create the demo. It is never kept in this repository.
+      - key: DEMO_PASSWORD
+        sync: false

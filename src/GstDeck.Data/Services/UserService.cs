@@ -6,7 +6,7 @@ namespace GstDeck.Data.Services;
 
 public sealed record UserRow(string Id, string UserName, string Name, bool Active, string[] Roles);
 
-public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<AppDb> dbf)
+public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<AppDb> dbf, Demo demo)
 {
     private static readonly SemaphoreSlim FirstUser = new(1, 1);
 
@@ -22,6 +22,7 @@ public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<A
     /// <summary>Creates the first admin. Works only while there are no users.</summary>
     public async Task CreateFirstAsync(string userName, string name, string password)
     {
+        demo.Refuse("make users");
         await FirstUser.WaitAsync();
         try
         {
@@ -31,7 +32,7 @@ public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<A
         finally { FirstUser.Release(); }
     }
 
-    public Task AddAsync(string userName, string name, string password, string[] roles, Actor who) { who.Need(who.IsAdmin, "add users"); return CreateAsync(userName, name, password, roles, true, who); }
+    public Task AddAsync(string userName, string name, string password, string[] roles, Actor who) { who.Need(who.IsAdmin, "add users"); demo.Refuse("add users"); return CreateAsync(userName, name, password, roles, true, who); }
 
     private async Task CreateAsync(string userName, string name, string password, string[] roles, bool mustChange, Actor who)
     {
@@ -47,7 +48,7 @@ public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<A
 
     public async Task SaveAsync(string id, string name, string[] roles, bool active, Actor who)
     {
-        who.Need(who.IsAdmin, "change users");
+        who.Need(who.IsAdmin, "change users"); demo.Refuse("change users");
         if (string.IsNullOrWhiteSpace(name)) throw new UserException("Enter the person's name.");
         if (roles.Length == 0 || roles.Except(Roles.All).Any()) throw new UserException("Choose at least one role.");
         var others = (await ListAsync()).Any(u => u.Id != id && u.Active && u.Roles.Contains(Roles.Admin));
@@ -66,7 +67,7 @@ public sealed class UserService(IServiceScopeFactory scopes, IDbContextFactory<A
 
     public async Task ResetPasswordAsync(string id, string password, Actor who)
     {
-        who.Need(who.IsAdmin, "reset passwords");
+        who.Need(who.IsAdmin, "reset passwords"); demo.Refuse("change a password");
         await using var scope = scopes.CreateAsyncScope();
         var um = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
         var u = await um.FindByIdAsync(id) ?? throw new UserException("This user no longer exists.");

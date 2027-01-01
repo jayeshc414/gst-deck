@@ -1,0 +1,23 @@
+@inject Demo Demo
+@inject DemoSite Site
+@inject NavigationManager Nav
+@if (Demo.On)
+{
+    <div class="demo" role="note">
+        <div class="grow"><b>Demo with made-up data. Do not enter real client data.</b> <span>Here it is @Show.Date(Demo.Day). Everything goes back to the start when the demo restarts.</span></div>
+        @if (Live)
+        {
+            <AuthorizeView><Authorized Context="a">
+                <form method="post" action="/demo/as" aria-label="Look at the demo as"><AntiforgeryToken /><span>You are</span>
+                    @foreach (var (user, role) in new[] { ("staff", Roles.Staff), ("reviewer", Roles.Reviewer), ("admin", Roles.Admin) }) { var on = AppClaims.Actor(a.User).Is(role); <button name="to" value="@user" class="small @(on ? "on" : "")" aria-pressed="@(on ? "true" : "false")">@role</button> }</form>
+                <ConfirmButton Class="small" Disabled="_busy" Text="Start over" Question="Put everything back for everyone who has the demo open?" OnYes="StartOver" />
+            </Authorized></AuthorizeView>
+        }
+    </div>
+}
+@code {
+    /// <summary>With the buttons. The sign-in pages show the words only.</summary>
+    [Parameter] public bool Live { get; set; }
+    private bool _busy;
+    private async Task StartOver() { _busy = true; await Site.StartOverAsync(); Nav.NavigateTo("/", forceLoad: true); }
+}
