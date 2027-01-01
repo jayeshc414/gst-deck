@@ -59,7 +59,13 @@ else
     private IEnumerable<BoardRow> Mine => _rows!.Where(r => !_mine || r.Client.AssignedToId == Me.Id);
     private List<BoardRow> Shown => Mine.Where(r => (_stage is null || At(r) == _stage) && (r.Client.Name.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase) || r.Client.Gstin.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
     private List<DueItem> PendingShown => _pending.Where(i => (!_mine || i.StaffId == Me.Id) && i.Client.Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-    private string StageHelp(Stage s) => s switch { Stage.NotStarted => "Waiting for files", Stage.DataReceived => "Files are in", Stage.Working => _sales ? "Staff are checking" : "Staff are matching", Stage.InReview => "With the reviewer", _ => "Approved, ready to file" };
+    private string StageHelp(Stage s) => s switch { Stage.NotStarted => "Waiting for files", Stage.DataReceived => "Files are in", Stage.Working => _sales ? "Staff are checking" : "Staff are matching", Stage.InReview => "With the reviewer", _ => Approved() };
+    /// <summary>A quarterly client has no GSTR-3B of its own in the first two months, so nothing is said about it there.</summary>
+    private string Approved()
+    {
+        var due = Mine.Where(r => At(r) == Stage.Reviewed).Select(r => _sales ? r.Sales : r.For(ReturnType.Gstr3b)).ToList(); var left = due.Count(i => i is { Filed: null });
+        return due.Count == 0 ? "Approved, ready to file" : left > 0 ? $"Approved, {left} still to file" : due.Contains(null) ? "Approved by a reviewer" : "Approved, all filed";
+    }
     protected override async Task LoadAsync()
     {
         _month = Month is { } m && DateOnly.TryParseExact(m + "-01", "yyyy-MM-dd", out var d) ? d : new DateOnly(Clock.Today.Year, Clock.Today.Month, 1).AddMonths(-1);

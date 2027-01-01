@@ -200,12 +200,13 @@ public static class TallyImporter
                 (t.OpenDr, t.OpenCr, t.LeftDr, t.LeftCr) = (t.LeftDr, t.LeftCr, 0, 0);
                 t.Why.Clear();
             }
+            static string Vouchers(int n, string kind) => $"{n} {kind} voucher{(n == 1 ? "" : "s")}";
             res.Ledgers.Add(new LedgerUsage
             {
                 Name = name, Group = string.Join(" > ", masters.Chain(name)), Class = c, Vouchers = t.Vouchers, Debit = t.ReadDr, Credit = t.ReadCr,
-                Hint = t.WithPurchase > 0 && t.WithSales > 0 ? $"Used in {t.WithPurchase} purchase or expense vouchers and {t.WithSales} sales vouchers, so it may hold both."
-                    : t.WithPurchase > 0 ? $"Used in {t.WithPurchase} purchase or expense vouchers, so it may be input tax."
-                    : t.WithSales > 0 ? $"Used in {t.WithSales} sales vouchers, so it may be output tax." : "Used only in journals or payments.",
+                Hint = t.WithPurchase > 0 && t.WithSales > 0 ? $"Used in {Vouchers(t.WithPurchase, "purchase or expense")} and {Vouchers(t.WithSales, "sales")}, so it may hold both."
+                    : t.WithPurchase > 0 ? $"Used in {Vouchers(t.WithPurchase, "purchase or expense")}, so it may be input tax."
+                    : t.WithSales > 0 ? $"Used in {Vouchers(t.WithSales, "sales")}, so it may be output tax." : "Used only in journals or payments.",
             });
             var why = string.Join("; ", t.Why);
             if (c.Use == LedgerUse.Unclassified) why = "NOT CLASSIFIED: " + c.Reason;
