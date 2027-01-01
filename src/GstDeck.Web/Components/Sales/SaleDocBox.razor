@@ -1,0 +1,42 @@
+@* One document with its rows, the table it goes in, and what was corrected on it. *@
+@inherits SaleBase
+@{ var l = Doc.First; var tables = Doc.Lines.Select(x => (Table: Gstr1.TableOf(x, Doc.Value, V.Work.Setup), Line: x)).DistinctBy(x => x.Table).ToList(); var fixes = V.Fixes.Where(f => f.DocKey == l.SourceKey).ToList(); }
+<div class="docbox">
+    <Message Error="@Error" Done="@Done" />
+    <dl class="facts">
+        @Fact("Document", $"{SaleWords.Label(l.Doc)} {l.Number}") @Fact("Date", Show.Date(l.Date)) @Fact("Buyer", l.BuyerName) @Fact("GSTIN", l.BuyerGstin.Length > 0 ? l.BuyerGstin : "None")
+        @Fact("Place of supply", States.Name(l.PlaceOfSupply) + (l.PlaceWorkedOut ? " (worked out)" : "")) @Fact("Supply type", SaleWords.Label(l.Supply)) @if (l.ReverseCharge) { @Fact("Reverse charge", "Yes, the buyer pays the tax") }
+        @Fact("Total of the document", Show.Money(Doc.Value)) @Fact("E-commerce operator", l.EcomGstin) @Fact("Original invoice", $"{l.OriginalNo} {Show.Date(l.OriginalDate)}".Trim()) @Fact("Port and shipping bill", $"{l.PortCode} {l.ShippingBillNo} {Show.Date(l.ShippingBillDate)}".Trim()) @Fact("E-invoice (IRN)", l.Irn.Length > 16 ? l.Irn[..16] + "…" : l.Irn)
+        @if (V.FromTally(Doc)) { @Fact("In the books", $"{l.Voucher}{(l.Ledgers.Length > 0 ? $": {l.Ledgers}" : "")}") } else { @Fact("In the file", $"{(l.SourceRow > 0 ? $"Row {l.SourceRow}" : "")}{(l.Voucher.Length > 0 ? $", \"{l.Voucher}\"" : "")}") }
+    </dl>
+    @if (l.Excluded) { <p><span class="tag grey">Left out</span> It is not in the return.</p> }
+    else if (l.Reported) { <p><span class="tag grey">Reported</span> A monthly file (IFF) of this quarter has it already.</p> }
+    else { foreach (var (t, x) in tables) { <p><span class="tag blue">Table @Gstr1.Number(t)</span> @Gstr1.Name(t). <span class="muted">@Gstr1.Why(x, Doc.Value, V.Work.Setup)</span></p> } }
+    <div class="scroll"><table><thead><tr><th>Item</th><th>HSN</th><th class="n">Quantity</th><th class="n">Rate</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></tr></thead><tbody>
+        @foreach (var x in Doc.Lines.Take(50)) { <tr><td>@x.Item</td><td class="mono">@x.Hsn</td><td class="n">@(x.Quantity == 0 ? "" : $"{x.Quantity:#,##0.###} {x.Unit}")</td><td class="n">@(x.NoTaxKind ? SaleWords.Label(x.Kind) : x.Rate is { } r ? $"{r:0.##}%" : "")</td><td class="n">@Show.Money(x.Taxable)</td><td class="n">@Show.Money(x.Igst)</td><td class="n">@Show.Money(x.Cgst)</td><td class="n">@Show.Money(x.Sgst)</td><td class="n">@Show.Money(x.Cess)</td></tr> }
+    </tbody>@if (Doc.Lines.Count > 1) { <tfoot><tr><td colspan="4">@Doc.Lines.Count rows</td><td class="n">@Show.Money(Doc.Sum.Taxable)</td><td class="n">@Show.Money(Doc.Sum.Igst)</td><td class="n">@Show.Money(Doc.Sum.Cgst)</td><td class="n">@Show.Money(Doc.Sum.Sgst)</td><td class="n">@Show.Money(Doc.Sum.Cess)</td></tr></tfoot> }</table></div>
+    @if (fixes.Count > 0) { <ul class="muted">@foreach (var f in fixes) { <li>@SalesService.Words(f.Fix). By @f.By, @Clock.Show(f.At): @f.Remark @if (CanEdit && !l.Reported) { <button class="link" disabled="@Busy" @onclick='() => Act(() => Svc.UndoFixAsync(R.Id, f.Id, Me), "Correction taken back.")'>Take it back</button> }</li> }</ul> }
+    @if (CanEdit && Edit && !l.Reported && !l.Excluded)
+    {
+        @if (_field is { } k) { <SaleFixForm S="S" Field="k" On="l.Date" Busy="Busy" OnSave="Save" OnCancel="() => _field = null" /> }
+        else { <details><summary>Something is wrong here</summary><div class="choices">@foreach (var f in Fields()) { <button class="small" @onclick="() => _field = f">@SaleFixForm.Button(f)</button> }</div><p class="muted">Amounts cannot be changed here. Have them corrected in the books or the file, and import again.</p></details> }
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public SalesDoc Doc { get; set; } = default!;
+    /// <summary>Offer corrections here. Where the page asks about the document already, it has its own buttons.</summary>
+    [Parameter] public bool Edit { get; set; }
+    private SalesFixField? _field;
+    private RenderFragment Fact(string name, string value) => @<text>@if (value.Length > 0) { <div><dt>@name</dt><dd>@value</dd></div> }</text>;
+    private Task Save(SaleFixForm.Entry e) => Act(async () => { await Svc.FixAsync(R.Id, [Doc.First.SourceKey], e.Field, e.To, e.Remark, Me); _field = null; }, "Corrected.");
+
+    private IEnumerable<SalesFixField> Fields()
+    {
+        var l = Doc.First;
+        return new (SalesFixField Field, bool Fits)[]
+        {
+            (SalesFixField.BuyerGstin, !l.IsExport), (SalesFixField.Number, true), (SalesFixField.Date, true), (SalesFixField.PlaceOfSupply, !l.IsExport), (SalesFixField.Supply, true), (SalesFixField.ReverseCharge, !l.IsExport), (SalesFixField.Rate, Doc.Lines.Select(x => x.Rate).Distinct().Count() == 1 && !l.NoTaxKind),
+            (SalesFixField.Kind, true), (SalesFixField.TaxType, l.Igst + l.Cgst + l.Sgst != 0), (SalesFixField.DocType, true), (SalesFixField.EcomGstin, true), (SalesFixField.OriginalLarge, l.IsNote && l.BuyerGstin.Length == 0), (SalesFixField.PortCode, l.IsExport), (SalesFixField.ShippingBillNo, l.IsExport), (SalesFixField.ShippingBillDate, l.IsExport), (SalesFixField.LeaveOut, true),
+        }.Where(x => x.Fits).Select(x => x.Field);
+    }
+}

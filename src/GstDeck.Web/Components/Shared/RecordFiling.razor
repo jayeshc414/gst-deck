@@ -1,0 +1,51 @@
+@* The date and number of a return that a person has filed on the portal. For an approved GSTR-1, also the portal's totals, to compare them. *@
+@inherits PageBase
+@inject WorkService Works
+<Message Error="@Error" />
+@if (Filed is { } there) { <p><span class="tag green">Filed</span> on <b>@Show.Date(there.FiledOn)</b>, number <span class="mono">@there.Arn</span>. <span class="muted">Recorded by @there.EnteredBy on @Clock.Show(there.EnteredAt).@(there.Note.Length > 0 ? $" {there.Note}" : "")</span></p> }
+@if (Me.CanWork || Me.CanReview)
+{
+    @if (Filed is null || _change)
+    {
+        <div class="bar"><label>Filed on<input type="date" @bind="_on" /></label><label>@(Return == ReturnType.Pmt06 ? "Challan number (CPIN or CIN)" : "ARN")<input class="mono" @bind="_arn" size="22" maxlength="40" /></label></div>
+        @if (Due is { } due)
+        {
+            <p><b>What does the portal show as total liability?</b> <span class="muted">Without reverse charge. It must be the approved tax.</span></p>
+            <div class="bar">@foreach (var (name, i) in Heads) { <label>@name<input type="number" step="0.01" style="width:9rem" value="@_tax[i]" @oninput='e => _tax[i] = decimal.TryParse($"{e.Value}", NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : null' /><span class="hint">approved @Show.Money(Of(due, i))</span></label> }</div>
+            @if (Off(due) is { Count: > 0 } off) { <div class="alert warn">Not the same as approved: @string.Join(", ", off). Check the numbers. If the return was really filed like this, write why.</div><label>Why are they different?<input @bind="_note" /></label> }
+        }
+        <div class="bar"><button class="main" disabled="@Busy" @onclick="Save">@(Filed is null ? "Save" : "Save the change")</button>@if (OnCancel.HasDelegate || _change) { <button @onclick="Cancel">Cancel</button> }</div>
+    }
+    else { <button class="small" @onclick="() => _change = true">Correct the date or number</button> }
+    @if (Filed is not null && Me.CanReview) { <details style="margin-top:.8rem"><summary>This record is wrong</summary><div class="bar"><label class="grow">Reason to remove it<input @bind="_why" /></label><ConfirmButton Text="Remove record" Question="Remove this filing record?" Disabled="Busy" OnYes="Remove" /></div></details> }
+}
+@code {
+    [Parameter] public int ClientId { get; set; } [Parameter] public ReturnType Return { get; set; } [Parameter] public DateOnly Month { get; set; } [Parameter] public Filing? Filed { get; set; }
+    /// <summary>The approved tax, for a GSTR-1 that was prepared here. Then the portal's totals are needed too.</summary>
+    [Parameter] public SaleSum? Due { get; set; }
+    [Parameter] public EventCallback<string> OnSaved { get; set; } [Parameter] public EventCallback OnCancel { get; set; }
+    private static readonly (string Name, int At)[] Heads = [("IGST", 0), ("CGST", 1), ("SGST", 2), ("Cess", 3)];
+    private DateOnly _on; private string _arn = "", _note = "", _why = ""; private decimal?[] _tax = new decimal?[4]; private bool _change; private (int, ReturnType, DateOnly, int?) _for;
+
+    protected override void OnParametersSet()
+    {
+        if (_for == (ClientId, Return, Month, Filed?.Id)) return;
+        _for = (ClientId, Return, Month, Filed?.Id); _change = false;
+        (_on, _arn, _note, _why) = (Filed?.FiledOn ?? Clock.Today, Filed?.Arn ?? "", Filed?.Note ?? "", ""); _tax = [Filed?.Igst, Filed?.Cgst, Filed?.Sgst, Filed?.Cess];
+    }
+    private static decimal Of(SaleSum s, int i) => i switch { 0 => s.Igst, 1 => s.Cgst, 2 => s.Sgst, _ => s.Cess };
+    private List<string> Off(SaleSum due) => Heads.Where(h => _tax[h.At] is { } x && Math.Abs(x - Of(due, h.At)) > 1).Select(h => h.Name).ToList();
+    private void Cancel() { _for = default; OnParametersSet(); if (OnCancel.HasDelegate) _ = OnCancel.InvokeAsync(); }
+
+    private Task Save() => Run(async () =>
+    {
+        SaleSum? portal = null;
+        if (Due is { } due)
+        {
+            if (Heads.FirstOrDefault(h => _tax[h.At] is null && Of(due, h.At) != 0) is { Name: { } name }) throw new UserException($"Type the {name} that the portal shows as total liability.");
+            portal = new(0, _tax[0] ?? 0, _tax[1] ?? 0, _tax[2] ?? 0, _tax[3] ?? 0);
+        }
+        await Works.RecordFilingAsync(ClientId, Return, Month, _on, _arn, Me, portal, _note ?? ""); _for = default; await OnSaved.InvokeAsync("Filing saved.");
+    });
+    private Task Remove() => Run(async () => { await Works.RemoveFilingAsync(Filed!.Id, _why ?? "", Me); _for = default; await OnSaved.InvokeAsync("Filing record removed."); });
+}

@@ -158,10 +158,12 @@ public class TallySalesTests
     private static (string, decimal, string)[] Sale(string party, decimal value, string ledger = "Sales") => [(party, value * 1.18m, "New:x"), (ledger, -value, ""), ("Output CGST 9%", -value * .09m, ""), ("Output SGST 9%", -value * .09m, "")];
 
     [Fact]
-    public void The_sale_in_the_sample_file()
+    public void The_sales_in_the_sample_file()
     {
         var r = TallySales.Read(Sample("tally-2026-10.xml"), new(D(2026, 10, 1)), Client, Trap, new(), Rules.AllRates);
-        var l = r.Lines.Single(x => x.Number == "S/1"); Assert.Equal((20000m, 1800m, 1800m, 18m, 23600m, TaxKind.Taxable, "29"), (l.Taxable, l.Cgst, l.Sgst, l.Rate!.Value, l.Value!.Value, l.Kind, l.PlaceOfSupply)); Assert.True(l.PlaceWorkedOut);
+        Assert.Equal(14, r.Lines.Count); // 12 documents, two of them with two items
+        var l = r.Lines.Single(x => x.Number == "ST/106"); Assert.Equal((2000m, 180m, 180m, 18m, 2360m, TaxKind.Taxable, "29", "8205", 20m), (l.Taxable, l.Cgst, l.Sgst, l.Rate!.Value, l.Value!.Value, l.Kind, l.PlaceOfSupply, l.Hsn, l.Quantity)); Assert.False(l.PlaceWorkedOut);
+        Assert.Equal([("ST/103", TaxKind.Exempt), ("ST/104", TaxKind.Taxable), ("ST/105", TaxKind.Taxable)], r.Lines.Where(x => x.Tax == 0).Select(x => (x.Number, x.Kind)));
         Assert.True(r.Totals.Balanced);
     }
 

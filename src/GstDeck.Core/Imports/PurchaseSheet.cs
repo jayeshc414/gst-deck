@@ -126,7 +126,8 @@ public static class PurchaseSheet
                 }
                 else if (field[k] <= PurchaseField.NotUsed && Headings.LooksTax(heads[k]) && Cells.TryAmount(row[k], out var a)) otherTax[k] += Math.Abs(a);
             }
-            var id = T(PurchaseField.InvoiceNo) + T(PurchaseField.SupplierGstin) + T(PurchaseField.VoucherNo);
+            string No(PurchaseField f) => Cells.SaysTotal(T(f)) ? "" : T(f);
+            var id = No(PurchaseField.InvoiceNo) + T(PurchaseField.SupplierGstin) + No(PurchaseField.VoucherNo);
             var firstText = row.Select(Cells.Text).FirstOrDefault(t => t.Length > 0 && !decimal.TryParse(t, out _)) ?? "";
             if (id.Length == 0 && (firstText.Length == 0 || firstText.Contains("total", StringComparison.OrdinalIgnoreCase)))
             {

@@ -1,0 +1,136 @@
+@inherits SaleBase
+<Message Error="@Error" Done="@Done" />
+@if (S.Findings.Count == 0 && V.Fixes.Count == 0 && _answers.Count == 0) { <div class="card"><Blank Icon="check" Title="@(V.Batches.Count == 0 ? "Nothing to check yet" : "Nothing to correct")"><p>@(V.Batches.Count == 0 ? "Import the sales first. The app then lists whatever needs a person to look at it." : "The app found no problem and has no question.")</p></Blank></div> return; }
+<Explain Title="How to work through this">
+    <p><b>Must be corrected</b> means that the portal would refuse the return, or that it would be wrong. Correct it here, or leave the document out with a reason.</p>
+    <p><b>Questions</b> are for you to look at. Say with a short remark that it is right, or that you have asked the client. The reviewer writes a remark on everything that is still open.</p>
+    <p>The client's file never changes. Every correction shows who made it and why, and can be taken back.</p></Explain>
+<div class="split">
+    <div class="kinds">
+        <label class="line"><input type="checkbox" @bind="_left" @bind:after="Stay" /> Only open (@S.Findings.Count(Open))</label>
+        @foreach (var g in Shown.GroupBy(f => f.IsStop).OrderByDescending(g => g.Key)) { <h3>@(g.Key ? "Must be corrected" : "Questions")</h3> @foreach (var k in g.GroupBy(f => f.Code)) { <button class="@(_code == k.Key ? "on" : "")" @onclick="() => Go(k.Key)"><span>@SalesGuide.For(k.Key).Title</span><span class="tag @(g.Key ? "red" : k.Any(Open) ? "amber" : "green")">@(k.Any(Open) ? k.Count(Open) : "done")</span></button> } }
+        @if (V.Fixes.Count + _answers.Count > 0) { <h3>Done by people</h3> }
+        @if (V.Fixes.Count > 0) { <button class="@(_code == Fixes ? "on" : "")" @onclick="() => Go(Fixes)"><span>Corrections</span><span class="tag grey">@V.Fixes.Count</span></button> }
+        @if (_answers.Count > 0) { <button class="@(_code == Kept ? "on" : "")" @onclick="() => Go(Kept)"><span>Answers kept for this client</span><span class="tag grey">@_answers.Count</span></button> }
+    </div>
+    <div>
+        @if (_code.Length == 0) { <div class="card"><Blank Icon="check" Title="Nothing is open here"><p>Go on to the next step.</p><a class="button main" href="@Url()">See what to do next</a></Blank></div> }
+        else if (_code == Fixes)
+        {
+            <div class="card"><h2>Corrections</h2><p class="muted">They are made on top of the imported file, and are used again when the file is imported again. Have them made in the client's books too.</p></div>
+            <Paged Items="V.Fixes"><Head><th>Document</th><th>Correction</th><th>Reason</th><th>By</th><th></th></Head><Row Context="f"><tr><td>@f.Document</td><td>@SalesService.Words(f.Fix)</td><td class="reason">@f.Remark</td><td>@f.By<div class="muted nw">@Clock.Show(f.At)</div></td><td>@if (CanEdit) { <button class="small" disabled="@Busy" @onclick='() => Act(() => Svc.UndoFixAsync(R.Id, f.Id, Me), "Correction taken back.")'>Take back</button> }</td></tr></Row></Paged>
+        }
+        else if (_code == Kept)
+        {
+            <div class="card"><h2>Answers kept for this client</h2><p class="muted">They are used every month. Remove one to be asked again.</p></div>
+            <Paged Items="_answers"><Head><th>About</th><th>In the client's data</th><th>Answer</th><th>By</th><th></th></Head><Row Context="a"><tr><td class="nw">@KindName(a.Kind)</td><td>@SalesService.Subject(a.Text)</td><td><b>@SalesService.SayAnswer(a.Kind, a.Value)</b></td><td>@a.DecidedBy<div class="muted nw">@Clock.Show(a.DecidedAt)</div></td><td>@if (Me.CanWork) { <ConfirmButton Class="small" Text="Remove" Question="Ask again from now on?" Disabled="Busy" OnYes='() => Act(() => Svc.RemoveAnswerAsync(a.Id, Me), "Answer removed.")' /> }</td></tr></Row></Paged>
+        }
+        else
+        {
+            var help = SalesGuide.For(_code); var items = Shown.Where(f => f.Code == _code).ToList(); var stop = SalesCodes.IsStop(_code); var answer = SalesCodes.Answer(_code);
+            <div class="card"><h2>@help.Title</h2><div class="why"><div><h3>Why it matters</h3><p>@help.Why</p></div><div><h3>What to do</h3><p>@help.Do</p></div></div>
+                @if (Step(_code) is { } to) { <a class="button" href="@Url(to.Step)">@to.Text <Icon Name="arrow" Size="16" /></a> }</div>
+            @if (CanEdit && items.Count > 1 && _code != "LEDGER_HEAD") { <div class="bar"><button class="small" @onclick="() => { if (_sel.Count > 0) _sel.Clear(); else _sel = items.Take(Most).Select(f => f.Id).ToHashSet(); }">@(_sel.Count > 0 ? "Clear ticks" : items.Count > Most ? $"Tick the first {Most}" : $"Tick all {items.Count}")</button><span class="muted">Tick several to do the same for all of them.</span></div> }
+            @foreach (var f in items.Take(_max))
+            {
+                <div class="item @(Open(f) ? "" : "done") @(_sel.Contains(f.Id) ? "on" : "")" @key="f.Id">
+                    <div class="item-top">@if (CanEdit && items.Count > 1 && _code != "LEDGER_HEAD") { <input type="checkbox" checked="@_sel.Contains(f.Id)" @onchange="() => { if (!_sel.Remove(f.Id)) _sel.Add(f.Id); }" aria-label="@($"Tick {(f.DocNo.Length > 0 ? f.DocNo : f.Title)}")" /> }
+                        <div class="grow"><h3>@(Single(f) ? f.Party.Length > 0 ? f.Party : "No buyer name" : f.Title)</h3>@if (Single(f)) { <div class="muted">@f.DocNo@(f.Date is null ? "" : $"{(f.DocNo.Length > 0 ? ", " : "")}{Show.Date(f.Date)}") <span class="mono">@f.Gstin</span></div> } else if (f.DocKeys.Length == 1) { <div class="muted">@($"{f.Party}, {f.DocNo}, {Show.Date(f.Date)}".Trim(',', ' '))</div> }</div>
+                        @if (f.Amount != 0) { <div class="amt">@Show.Money(f.Amount)<div class="muted">@(Single(f) ? "total" : "value")</div></div> }</div>
+                    <p>@f.Reason</p>
+                    @if (Sides(f) is { } sides) { <details><summary>Compare both sides</summary><SaleSides Of="sides" Where="@(f.Code.StartsWith("EINV") ? "the e-invoice" : "the books")" /></details> }
+                    else if (f.DocKeys.Length > 0) { <button class="link" @onclick="() => _see = _see == f.Id ? 0 : f.Id">@(_see == f.Id ? "Hide" : f.DocKeys.Length == 1 ? "See the document" : f.DocKeys.Length < 200 ? $"See the {f.DocKeys.Length} documents" : "See the first 200 documents")</button>
+                        @if (_see == f.Id) { @Docs(f) } }
+                    @if (CanEdit)
+                    {
+                        @if (answer is { } kind && f.Subject.Length > 0) { @AnswerBar(kind, [f]) }
+                        @if (!Open(f) && _edit != f.Id) { @Decided(f) }
+                        else
+                        {
+                            <div class="choices">@foreach (var k in FieldsFor(f)) { <button class="small" disabled="@Busy" @onclick="() => Ask([f.Id], k, null)">@SaleFixForm.Button(k)</button> }
+                                @if (!stop) { @foreach (var c in SalesService.Choices) { <button class="small" disabled="@Busy" @onclick="() => Ask([f.Id], null, c)">@SalesService.Label(c)</button> } }</div>
+                        }
+                        @if (_for.Count == 1 && _for.Contains(f.Id)) { @AskBox }
+                    }
+                    else if (!Open(f)) { @Decided(f) } else { <span class="tag @(stop ? "red" : "amber")">@(stop ? "Not corrected" : "Not decided")</span> }
+                    @if (f.ReviewerRemark.Length > 0) { <p class="muted"><b>Reviewer @f.ReviewerRemarkBy:</b> @f.ReviewerRemark</p> }
+                </div>
+            }
+            @if (items.Count > _max) { <button @onclick="() => _max += 100">Show more (@(items.Count - _max) left)</button> }
+            @if (_sel.Count > 0 && CanEdit)
+            {
+                var ticked = items.Where(f => _sel.Contains(f.Id)).ToList();
+                <div class="card sticky"><b>@_sel.Count ticked. Do this for all of them:</b>
+                    @if (answer is { } kind && ticked.Count > 0 && ticked.All(f => f.Subject.Length > 0)) { @AnswerBar(kind, ticked) }
+                    else { <div class="choices">@foreach (var k in ticked.Select(FieldsFor).Aggregate((a, b) => a.Intersect(b).ToList()).Where(k => k != SalesFixField.Number && (k != SalesFixField.Rate || ticked.Select(f => f.Subject).Distinct().Count() == 1))) { <button class="small" disabled="@Busy" @onclick="() => Ask([.. _sel], k, null)">@SaleFixForm.Button(k)</button> }</div> }
+                    @if (!stop) { <div class="choices">@foreach (var c in SalesService.Choices) { <button class="small" disabled="@Busy" @onclick="() => Ask([.. _sel], null, c)">@SalesService.Label(c)</button> }</div> }
+                    @if (_for.Count > 1) { @AskBox }</div>
+            }
+        }
+    </div>
+</div>
+@code {
+    private const string Fixes = "#fixes", Kept = "#kept"; private const int Most = 200;
+    /// <summary>Opens this kind first, when somebody comes from another step.</summary>
+    [Parameter] public string? Kind { get; set; }
+    private List<SalesAnswerRow> _answers = []; private string _code = ""; private bool _left; private HashSet<long> _sel = []; private long _edit, _see; private int _max = 50;
+    private Dictionary<long, string> _say = [];
+
+    // What the person is doing now: a correction or a decision, for one item or for all ticked ones.
+    private List<long> _for = []; private SalesFixField? _field; private Decision? _pick; private string _remark = "";
+
+    private static bool Open(SalesFindingRow f) => f.IsStop || f.NeedsDecision;
+    /// <summary>It is about one document, not about an item, a unit or a number series.</summary>
+    private static bool Single(SalesFindingRow f) => f.Code is not ("NUMBER_GAP" or "NUMBER_UNKNOWN") && (SalesCodes.Answer(f.Code) is null || f.Subject.Length == 0) && (f.DocNo.Length > 0 || f.Party.Length > 0 || f.DocKeys.Length == 1);
+    private IEnumerable<SalesFindingRow> Shown => S.Findings.Where(f => !_left || Open(f));
+
+    protected override async Task LoadAsync()
+    {
+        _answers = await Svc.AnswerRowsAsync(W.ClientId);
+        _sel.Clear(); _say.Clear(); _edit = _see = 0; Stop(); Stay();
+    }
+    protected override void OnParametersSet() { if (Kind is { Length: > 0 } k && _asked != k) { _asked = k; if (k == Fixes || S.Findings.Any(f => f.Code == k)) Go(k); } }
+    private string? _asked;
+
+    // Stay on this kind while it has items; otherwise go to the next kind that is open.
+    private void Stay() { if (_code == Fixes && V.Fixes.Count > 0 || _code == Kept && _answers.Count > 0 || _code.Length > 0 && Shown.Any(f => f.Code == _code)) return; Go(Shown.OrderBy(f => Open(f) ? 0 : 1).ThenBy(f => f.IsStop ? 0 : 1).FirstOrDefault()?.Code ?? (V.Fixes.Count > 0 && !_left ? Fixes : "")); }
+    private void Go(string code) { _code = code; _sel.Clear(); _say.Clear(); _edit = _see = 0; _max = 50; Stop(); }
+    private void Stop() => (_for, _field, _pick, _remark) = ([], null, null, "");
+    private void Ask(List<long> ids, SalesFixField? field, Decision? pick) => (_for, _field, _pick, _remark) = (ids, field, pick, "");
+
+    private static List<SalesFixField> FieldsFor(SalesFindingRow f) => f.DocKeys.Length != 1 ? [] : SalesCodes.Answer(f.Code) is not null && f.Subject.Length > 0 ? [] : [.. SalesCodes.Fixes(f.Code), SalesFixField.LeaveOut];
+    private CompareRow? Sides(SalesFindingRow f) => f.Code is "BOOKS_DIFFER" or "EINV_DIFFERS" && f.DocKeys.Length > 0 ? (f.Code == "BOOKS_DIFFER" ? V.Books : V.EInvoices).FirstOrDefault(c => c.Kind == CompareKind.Differs && c.Mine!.First.SourceKey == f.DocKeys[0]) : null;
+    private static (string Step, string Text)? Step(string code) => code switch { "LEDGER_HEAD" => ("import", "Say what the account is"), "NUMBER_GAP" or "NUMBER_UNKNOWN" => ("summary", "Go to the list of documents"), _ when code.StartsWith("BOOKS_") || code.StartsWith("EINV_") => ("compare", "See the whole comparison"), _ => null };
+    private static string KindName(SalesAnswerKind k) => k switch { SalesAnswerKind.Hsn => "HSN code", SalesAnswerKind.Kind => "No tax because", SalesAnswerKind.Income => "Income account", SalesAnswerKind.Place => "Place", _ => "Unit" };
+
+    // ---- what people do --------------------------------------------------
+    private Task Save(SaleFixForm.Entry e) => Act(async () =>
+    {
+        var rows = S.Findings.Where(f => _for.Contains(f.Id)).ToList();
+        // A document can have two rates, and only one of them is wrong.
+        await Svc.FixAsync(R.Id, rows.SelectMany(f => f.DocKeys).ToList(), e.Field, e.To, e.Remark, Me, e.Field == SalesFixField.Rate && rows.Select(f => f.Subject).Distinct().ToList() is [{ Length: > 0 } rate] ? rate : null);
+    }, e.Field == SalesFixField.LeaveOut ? "Left out of the return." : "Corrected.");
+    private Task Decide() => Act(() => Svc.DecideAsync(R.Id, _for, _pick!.Value, _remark, Me), "Saved.");
+    private Task Answer(SalesAnswerKind kind, List<SalesFindingRow> of) => Act(() => Svc.AnswerAsync(R.Id, kind, of.Select(f => f.Subject).ToList(), _say.GetValueOrDefault(of.Count == 1 ? of[0].Id : 0) ?? "", Me), "Answer saved for this client.");
+
+    private RenderFragment Decided(SalesFindingRow f) => @<p><span class="tag @(f.Decision == Decision.FollowUp ? "blue" : "green")">@SalesService.Label(f.Decision)</span> <span class="muted">by @f.DecidedBy. @f.Remark</span> @if (CanEdit) { <button class="link" @onclick="() => _edit = f.Id">Change</button> }</p>;
+
+    private RenderFragment AskBox => @<text>
+        @if (_field is { } k) { <SaleFixForm S="S" Field="k" On="S.Findings.FirstOrDefault(f => _for.Contains(f.Id))?.Date" Busy="Busy" OnSave="Save" OnCancel="Stop" /> }
+        else if (_pick is { } p) { <div class="bar"><label class="grow">Remark for "@SalesService.Label(p)"<input @bind="_remark" placeholder="@(p == Decision.FollowUp ? "Whom did you ask, and what?" : "How do you know that it is right?")" /></label><button class="main" disabled="@Busy" @onclick="Decide">Save</button><button @onclick="Stop">Cancel</button></div> }</text>;
+
+    private RenderFragment AnswerBar(SalesAnswerKind kind, List<SalesFindingRow> of) => @<div class="bar">@{ var id = of.Count == 1 ? of[0].Id : 0; }
+        @switch (kind)
+        {
+            case SalesAnswerKind.Hsn: <label>HSN or SAC code<input class="mono" size="12" maxlength="12" inputmode="numeric" value="@_say.GetValueOrDefault(id)" @onchange='e => _say[id] = $"{e.Value}"' /><span class="hint">At least @V.Work.Setup.HsnDigits digits</span></label> break;
+            case SalesAnswerKind.Unit: @Pick("The portal's unit", id, V.Work.Setup.Rules.Units(R.Month).OrderBy(u => u.Key, StringComparer.Ordinal).Select(u => (u.Key, $"{u.Key}: {u.Value}"))) break;
+            case SalesAnswerKind.Place: @Pick("State", id, States.All.Where(s => s.Key is not ("25" or "28" or "96" or "99")).Select(s => (s.Key, $"{s.Value} ({s.Key})"))) break;
+            default: @Pick("It is", id, ((TaxKind, string)[])[(TaxKind.NilRated, "Nil rated (GST rate is 0%)"), (TaxKind.Exempt, "Exempt"), (TaxKind.NonGst, "Outside GST (non-GST)"), .. kind == SalesAnswerKind.Income ? new[] { (TaxKind.NotGiven, "Not a sale at all") } : []], x => x.ToString()) break;
+        }
+        <button class="main" disabled="@Busy" @onclick="() => Answer(kind, of)">@(Busy ? "Saving…" : "Save for this client")</button></div>;
+    private RenderFragment Pick<T>(string label, long id, IEnumerable<(T Value, string Text)> options, Func<T, string>? name = null) => @<label>@label<select value="@(_say.GetValueOrDefault(id) ?? "")" @onchange='e => _say[id] = $"{e.Value}"'><option value="">Choose</option>@foreach (var (v, t) in options) { <option value="@(name?.Invoke(v) ?? $"{v}")">@t</option> }</select></label>;
+
+    private RenderFragment Docs(SalesFindingRow f) => @<text>@{ var keys = f.DocKeys.ToHashSet(); var docs = SalesCompare.All(V.Work).Where(d => keys.Contains(d.First.SourceKey)).ToList(); }
+        @if (docs is [var one]) { <SaleDocBox S="S" Doc="one" Changed="Changed" /> }
+        else { <Paged Items="docs"><Head><th>Date</th><th>Number</th><th>Buyer</th><th class="n">Value before tax</th><th class="n">Tax</th></Head><Row Context="d"><tr><td class="nw">@Show.Date(d.First.Date)</td><td>@d.First.Number</td><td>@d.First.BuyerName</td><td class="n">@Show.Money(d.Sum.Taxable)</td><td class="n">@Show.Money(d.Sum.Tax)</td></tr></Row></Paged> }</text>;
+}

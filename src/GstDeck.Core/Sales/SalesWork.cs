@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace GstDeck.Core.Sales;
 
 /// <summary>Everything outside the rows that a return depends on.</summary>
@@ -21,6 +23,8 @@ public sealed class SalesSetup(string gstin, DateOnly start, DateOnly end, RuleB
     public DateOnly Month { get; } = new(end.Year, end.Month, 1);
     public decimal ConsumerLimit { get; } = rules.ConsumerInvoiceLimit(new(end.Year, end.Month, 1));
     public int HsnDigits => Rules.HsnDigits(Month, LargeTurnover);
+    /// <summary>"October 2026" or "July to September 2026".</summary>
+    public string Period() => Start == Month ? $"{Start.ToString("MMMM yyyy", CultureInfo.InvariantCulture)}" : $"{Start.ToString("MMMM", CultureInfo.InvariantCulture)} to {Month.ToString("MMMM yyyy", CultureInfo.InvariantCulture)}";
 }
 
 /// <summary>

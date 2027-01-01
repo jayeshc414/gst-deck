@@ -92,6 +92,7 @@ public static class SampleSet
         File.WriteAllText(P("quarterly-gstr2b-2026-q2.json"), Json(Wrap(Quarterly, "092026", "14-10-2026",
             [new(North, "Sample North Stores", "inv", "N/1", D(2026, 7, 5), 10000, 900, 900, 0, "07"), new(Hill, "Sample Hill Motors", "inv", "HR-77", D(2026, 9, 22), 25000, 0, 0, 4500, "07")], false)));
         File.WriteAllText(P("expected.json"), Json(Answers));
+        SalesSet.WriteAll(dir);
     }
 
     internal static string Json(object o) => JsonSerializer.Serialize(o, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }).Replace("\r\n", "\n") + "\n";
@@ -102,12 +103,14 @@ public static class SampleSet
     {
         var t = new TallyWriter(w);
         t.Start("Sample Client One (made-up)"); t.StandardGroups();
-        t.Type("Purchase", "Purchase"); t.Type("Import Purchase", "Purchase"); t.Type("Journal", "Journal"); t.Type("Debit Note", "Debit Note"); t.Type("Payment", "Payment"); t.Type("Sales", "Sales");
-        t.Ledger(AshaN, "Local Suppliers", Asha); t.Ledger(BharatN, "Sundry Creditors", Bharat); t.Ledger(ChitraN, "Local Suppliers", Chitra); t.Ledger(DeepaN, "Local Suppliers", Deepa); t.Ledger(OverseasN, "Sundry Creditors"); t.Ledger("Sample Customer", "Sundry Debtors");
+        t.Type("Purchase", "Purchase"); t.Type("Import Purchase", "Purchase"); t.Type("Journal", "Journal"); t.Type("Debit Note", "Debit Note"); t.Type("Payment", "Payment"); t.Type("Sales", "Sales"); t.Type("Credit Note", "Credit Note");
+        t.Ledger(AshaN, "Local Suppliers", Asha); t.Ledger(BharatN, "Sundry Creditors", Bharat); t.Ledger(ChitraN, "Local Suppliers", Chitra); t.Ledger(DeepaN, "Local Suppliers", Deepa); t.Ledger(OverseasN, "Sundry Creditors"); t.Ledger("Cash", "Cash-in-Hand");
         t.Ledger("Goods Purchase", "Purchase Accounts"); t.Ledger("Staff Food and Catering", "Indirect Expenses"); t.Ledger("Freight Inward", "Direct Expenses"); t.Ledger("ITC Reversed Expense", "Indirect Expenses"); t.Ledger("Goods Sales", "Sales Accounts"); t.Ledger("Sample Bank", "Bank Accounts"); t.Ledger("Round Off", "Indirect Expenses");
         // The trap: these two say neither input nor output, and are really input tax.
         t.Ledger("CGST 9%", "Duties & Taxes", head: "Central Tax"); t.Ledger("SGST 9%", "Duties & Taxes", head: "State Tax");
-        foreach (var l in new[] { "Input CGST 9%", "Input SGST 9%", "Input CGST 2.5%", "Input SGST 2.5%", "Input IGST 18%", "Input CGST RCM 2.5%", "Input SGST RCM 2.5%", "Input IGST on Import 18%", "Output CGST 9%", "Output SGST 9%", "RCM CGST Payable", "RCM SGST Payable", "GST Payable", "TDS on Contract" }) t.Ledger(l, "Duties & Taxes");
+        foreach (var l in new[] { "Input CGST 9%", "Input SGST 9%", "Input CGST 2.5%", "Input SGST 2.5%", "Input IGST 18%", "Input CGST RCM 2.5%", "Input SGST RCM 2.5%", "Input IGST on Import 18%", "RCM CGST Payable", "RCM SGST Payable", "GST Payable", "TDS on Contract" }) t.Ledger(l, "Duties & Taxes");
+
+        var sold = SalesSet.Books.ToList(); SalesSet.TallyMasters(t, sold);
 
         void Buy(string no, DateOnly date, string party, string inv, DateOnly invDate, decimal taxable, (string, decimal)[] tax, string exp = "Goods Purchase", string type = "Purchase", string narration = "", decimal? round = null)
         {
@@ -134,7 +137,7 @@ public static class SampleSet
         t.Voucher("Journal", "J/2", D(2026, 10, 24), "Freight Inward", [("Freight Inward", 10000, ""), ("Sample Bank", -10000, ""), ("Input CGST RCM 2.5%", 250, ""), ("Input SGST RCM 2.5%", 250, ""), ("RCM CGST Payable", -250, ""), ("RCM SGST Payable", -250, "")], narration: "Goods transport, reverse charge");
         t.Voucher("Journal", "J/3", D(2026, 10, 28), "ITC Reversed Expense", [("ITC Reversed Expense", 900, ""), ("Input CGST 9%", -450, ""), ("Input SGST 9%", -450, "")], narration: "Credit reversed on goods lost");
         t.Voucher("Journal", "J/4", D(2026, 10, 31), "Output CGST 9%", [("Output CGST 9%", 1800, ""), ("Output SGST 9%", 1800, ""), ("Input CGST 9%", -1800, ""), ("Input SGST 9%", -1800, "")], narration: "GST set-off for October");
-        t.Voucher("Sales", "S/1", D(2026, 10, 11), "Sample Customer", [("Sample Customer", 23600, ""), ("Goods Sales", -20000, ""), ("Output CGST 9%", -1800, ""), ("Output SGST 9%", -1800, "")]);
+        SalesSet.TallyVouchers(t, sold); SalesSet.Cancel(t, SalesSet.Cancelled.No, SalesSet.Cancelled.Date);
         t.Voucher("Purchase", "P/111", D(2026, 10, 27), AshaN, [(AshaN, -118, ""), ("Goods Purchase", 100, ""), ("Input CGST 9%", 9, ""), ("Input SGST 9%", 9, "")], "CANCELLED/1", D(2026, 10, 27), extra: "<ISCANCELLED>Yes</ISCANCELLED>");
         Buy("P/120", D(2026, 11, 2), AshaN, "INV/2026-27/0070", D(2026, 11, 2), 1000, [("Input CGST 9%", 90), ("Input SGST 9%", 90)]); // next month
         Pay("PAY/1", D(2026, 10, 30), AshaN, "INV/2026-27/0045", 106200);

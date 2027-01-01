@@ -1,0 +1,376 @@
+{
+  "note": "Made-up data. These answers were written by hand, not by the app.",
+  "client": {
+    "gstin": "29ZZZZZ0001Z1ZL",
+    "period": "2026-10"
+  },
+  "file": {
+    "rows": 18,
+    "documents": 16,
+    "taxable": 562500.00,
+    "igst": 31800.00,
+    "cgst": 11025.00,
+    "sgst": 11025.00,
+    "leftOutTaxable": 564500.00
+  },
+  "mustBeCorrected": {
+    "GSTIN_INVALID": "ST/111",
+    "TAX_TYPE": "ST/110",
+    "UNIT_UNKNOWN": "ST/113",
+    "HSN_MISSING": "ST/114"
+  },
+  "questions": {
+    "NUMBER_GAP": "ST/109"
+  },
+  "corrections": {
+    "gstin": {
+      "document": "ST/111",
+      "to": "29ZZZZZ0301Z1ZI"
+    },
+    "taxType": {
+      "document": "ST/110",
+      "to": "IGST"
+    },
+    "unit": {
+      "from": "POUCH",
+      "to": "PAC"
+    },
+    "hsn": {
+      "item": "Paint brushes",
+      "to": "9603"
+    }
+  },
+  "tables": [
+    {
+      "name": "4A",
+      "count": 6,
+      "taxable": 195000,
+      "igst": 11800,
+      "cgst": 10350,
+      "sgst": 10350
+    },
+    {
+      "name": "4B",
+      "count": 1,
+      "taxable": 6000,
+      "igst": 0,
+      "cgst": 150,
+      "sgst": 150
+    },
+    {
+      "name": "5",
+      "count": 1,
+      "taxable": 120000,
+      "igst": 21600,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "name": "6A",
+      "count": 1,
+      "taxable": 200000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "name": "6B",
+      "count": 1,
+      "taxable": 30000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "name": "7",
+      "count": 2,
+      "taxable": 6500,
+      "igst": 200,
+      "cgst": 225,
+      "sgst": 225
+    },
+    {
+      "name": "8",
+      "count": 1,
+      "taxable": 10000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "name": "9B",
+      "count": 1,
+      "taxable": -10000,
+      "igst": 0,
+      "cgst": -900,
+      "sgst": -900
+    },
+    {
+      "name": "11A",
+      "count": 1,
+      "taxable": 5000,
+      "igst": 0,
+      "cgst": 450,
+      "sgst": 450
+    }
+  ],
+  "total": {
+    "taxable": 562500.00,
+    "igst": 33600.00,
+    "cgst": 10275.00,
+    "sgst": 10275.00
+  },
+  "clientOwes": {
+    "igst": 33600.00,
+    "cgst": 10125.00,
+    "sgst": 10125.00
+  },
+  "hsnRegistered": [
+    {
+      "hsn": "7214",
+      "unit": "KGS",
+      "rate": 18,
+      "quantity": 2960,
+      "taxable": 148000,
+      "igst": 9000,
+      "cgst": 8820,
+      "sgst": 8820
+    },
+    {
+      "hsn": "8201",
+      "unit": "NOS",
+      "rate": 0,
+      "quantity": 100,
+      "taxable": 10000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "hsn": "8205",
+      "unit": "NOS",
+      "rate": 0,
+      "quantity": 300,
+      "taxable": 30000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "hsn": "8205",
+      "unit": "NOS",
+      "rate": 18,
+      "quantity": 150,
+      "taxable": 15000,
+      "igst": 1800,
+      "cgst": 450,
+      "sgst": 450
+    },
+    {
+      "hsn": "8413",
+      "unit": "NOS",
+      "rate": 5,
+      "quantity": 10,
+      "taxable": 20000,
+      "igst": 1000,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "hsn": "9603",
+      "unit": "NOS",
+      "rate": 18,
+      "quantity": 40,
+      "taxable": 2000,
+      "igst": 0,
+      "cgst": 180,
+      "sgst": 180
+    },
+    {
+      "hsn": "9965",
+      "unit": "NA",
+      "rate": 5,
+      "quantity": 0,
+      "taxable": 6000,
+      "igst": 0,
+      "cgst": 150,
+      "sgst": 150
+    }
+  ],
+  "hsnConsumers": [
+    {
+      "hsn": "7214",
+      "unit": "KGS",
+      "rate": 18,
+      "quantity": 2400,
+      "taxable": 120000,
+      "igst": 21600,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "hsn": "7317",
+      "unit": "PAC",
+      "rate": 18,
+      "quantity": 40,
+      "taxable": 1000,
+      "igst": 0,
+      "cgst": 90,
+      "sgst": 90
+    },
+    {
+      "hsn": "8205",
+      "unit": "NOS",
+      "rate": 0,
+      "quantity": 2000,
+      "taxable": 200000,
+      "igst": 0,
+      "cgst": 0,
+      "sgst": 0
+    },
+    {
+      "hsn": "8205",
+      "unit": "NOS",
+      "rate": 18,
+      "quantity": 15,
+      "taxable": 1500,
+      "igst": 0,
+      "cgst": 135,
+      "sgst": 135
+    },
+    {
+      "hsn": "8413",
+      "unit": "NOS",
+      "rate": 5,
+      "quantity": 2,
+      "taxable": 4000,
+      "igst": 200,
+      "cgst": 0,
+      "sgst": 0
+    }
+  ],
+  "documents": [
+    {
+      "nature": 1,
+      "from": "ST/101",
+      "to": "ST/114",
+      "total": 14,
+      "cancelled": 1
+    },
+    {
+      "nature": 5,
+      "from": "CN/11",
+      "to": "CN/12",
+      "total": 2,
+      "cancelled": 0
+    },
+    {
+      "nature": 6,
+      "from": "AR/1",
+      "to": "AR/1",
+      "total": 1,
+      "cancelled": 0
+    }
+  ],
+  "books": {
+    "same": 10,
+    "other": [
+      "ST/105"
+    ],
+    "notInBooks": [
+      "ST/112",
+      "ST/113",
+      "ST/114",
+      "CN/12",
+      "AR/1"
+    ],
+    "onlyInBooks": [
+      "ST/115"
+    ],
+    "taxable": 557000.00,
+    "igst": 33600.00,
+    "cgst": 9720.00,
+    "sgst": 9720.00
+  },
+  "forTally": {
+    "entries": [
+      "CN/12",
+      "ST/113",
+      "ST/114"
+    ],
+    "byHand": [
+      "AR/1",
+      "ST/112"
+    ],
+    "toCorrect": [
+      "ST/105",
+      "ST/115"
+    ]
+  },
+  "eInvoices": {
+    "onPortal": [
+      "CN/11",
+      "ST/101",
+      "ST/102",
+      "ST/104",
+      "ST/105",
+      "ST/110",
+      "ST/111"
+    ],
+    "missing": [
+      "ST/103",
+      "ST/112",
+      "ST/114"
+    ],
+    "cancelled": "ST/109"
+  },
+  "quarter": {
+    "gstin": "07ZZZZZ0002Z1ZQ",
+    "period": "2026-07_2026-09",
+    "rows": 5,
+    "tables": [
+      {
+        "name": "4A",
+        "count": 3,
+        "taxable": 38000,
+        "igst": 3600,
+        "cgst": 1620,
+        "sgst": 1620
+      },
+      {
+        "name": "7",
+        "count": 2,
+        "taxable": 7000,
+        "igst": 100,
+        "cgst": 125,
+        "sgst": 125
+      }
+    ],
+    "julyInMonthlyFile": {
+      "name": "4A",
+      "count": 1,
+      "taxable": 10000,
+      "igst": 0,
+      "cgst": 900,
+      "sgst": 900
+    },
+    "restOfQuarter": [
+      {
+        "name": "4A",
+        "count": 2,
+        "taxable": 28000,
+        "igst": 3600,
+        "cgst": 720,
+        "sgst": 720
+      },
+      {
+        "name": "7",
+        "count": 2,
+        "taxable": 7000,
+        "igst": 100,
+        "cgst": 125,
+        "sgst": 125
+      }
+    ]
+  }
+}

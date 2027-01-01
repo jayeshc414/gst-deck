@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using ExcelDataReader;
 
 namespace GstDeck.Core.Imports;
@@ -7,7 +8,7 @@ namespace GstDeck.Core.Imports;
 public sealed record Sheet(string Name, List<object?[]> Rows);
 
 /// <summary>Reads .xlsx, .xls and .csv into plain cells.</summary>
-public static class Cells
+public static partial class Cells
 {
     static Cells() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
@@ -88,6 +89,10 @@ public static class Cells
         return DateTime.TryParseExact(s, DateShapes, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d.Year is >= 2000 and < 2100
             ? DateOnly.FromDateTime(d) : null;
     }
+
+    [GeneratedRegex(@"^\W*((grand|sub|net|page|month|monthly|overall)[\s-]*)?totals?\b\D*$", RegexOptions.IgnoreCase)] private static partial Regex TotalRx();
+    /// <summary>"Total", "Grand Total:" and the like. In many lists it stands in the column of the invoice number.</summary>
+    public static bool SaysTotal(string s) => TotalRx().IsMatch(s);
 
     public static string HeaderKey(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 }

@@ -20,6 +20,14 @@ public static class SalesCodes
         "GSTIN_INVALID", "GSTIN_OWN", "GSTIN_NEEDED", "NUMBER_MISSING", "NUMBER_BAD", "NUMBER_TWICE", "DATE_MISSING", "DATE_AFTER", "PLACE_MISSING", "PLACE_UNKNOWN", "TAX_TYPE", "TAX_MISSING", "TAX_NOT_EXPECTED", "KIND_MISSING",
         "RATE_UNKNOWN", "RATE_NEEDED", "RATE_WRONG", "SIGN", "SIGN_MIXED", "DOC_MIXED", "HSN_MISSING", "HSN_INVALID", "UNIT_UNKNOWN", "ALREADY_REPORTED", "TOO_LATE", "OPERATOR", "LEDGER_HEAD",
     ];
+    private static readonly HashSet<string> Questions =
+    [
+        "GSTIN_KNOWN", "LATE_DOC", "PLACE_ASSUMED", "VALUE_MISMATCH", "RATE_OLD", "TAX_MISMATCH", "ROW_TWICE", "HSN_MISSING_SMALL", "UNIT_MISSING", "NOTE_ORIGINAL", "EXPORT_DETAILS", "NUMBER_TWICE_SMALL", "NUMBER_GAP", "NUMBER_UNKNOWN", "INCOME", "FIX_LOOSE",
+        "SALE_AND_PURCHASE", "OUTPUT_OUTSIDE", "SALE_NEGATIVE", "SALE_IN_JOURNAL", "UNBALANCED", "INPUT_IN_SALE", "CHARGE_NOT_TAXED", "BOOKS_DIFFER", "BOOKS_MISSING", "BOOKS_ONLY", "BOOKS_TOTAL",
+        "EINV_NOT_REMOVED", "EINV_CANCELLED", "EINV_LEFT_OUT", "EINV_DIFFERS", "EINV_ONLY", "EINV_MISSING",
+    ];
+    /// <summary>A person looks at it and says with a remark that it is right, or that it is still open.</summary>
+    public static IReadOnlyCollection<string> AllQuestions => Questions;
     /// <summary>The return cannot be filed with it. It has to be corrected, or the document left out.</summary>
     public static bool IsStop(string code) => Stops.Contains(code);
     public static IReadOnlyCollection<string> AllStops => Stops;
@@ -193,7 +201,7 @@ public static partial class SalesChecks
         {
             foreach (var x in Issued(input).Where(x => x.Missing.Count > 0))
                 all.Add(new("NUMBER_GAP", $"NUMBER_GAP|{x.Row.Nature}|{x.Row.From}", $"{Count(x.Missing.Count, "number")} not in the sales", $"{IssuedRow.Natures[x.Row.Nature]}, {x.Row.From} to {x.Row.To}: {string.Join(", ", x.Missing.Take(15))}{(x.Missing.Count > 15 ? " and more" : "")}. {(Unnumbered(w) ? "They may belong to the sales that have no number, so the list of documents (Table 13) counts them as used." : "Ask if they were cancelled. The list of documents (Table 13) counts them as cancelled.")}", "", "", x.Row.From, null, 0, string.Join('/', x.Missing), []));
-            if (Unnumbered(w)) all.Add(new("NUMBER_UNKNOWN", "NUMBER_UNKNOWN|", "Some sales have no number", "The list of documents (Table 13) needs the first and last number of each series, also for consumer sales. Add them in the step Documents issued.", "", "", "", null, w.Docs.Where(d => d.First.Number.Length == 0).Sum(d => d.Sum.Taxable), "", []));
+            if (Unnumbered(w)) all.Add(new("NUMBER_UNKNOWN", "NUMBER_UNKNOWN|", "Some sales have no number", "The list of documents (Table 13) needs the first and last number of each series, also for consumer sales. Add them to the list of documents in the GSTR-1 tables.", "", "", "", null, w.Docs.Where(d => d.First.Number.Length == 0).Sum(d => d.Sum.Taxable), "", []));
         }
 
         // What the reader noticed in the books.

@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GstDeck.Data.Services;
 
-/// <summary>One workbook with the register, reconciliation, exceptions and the supplier follow-up list.</summary>
-public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService recon, ImportService imports, WorkService works)
+/// <summary>Excel workbooks: for the purchases the register, reconciliation, exceptions and supplier follow-up list, and for the sales the working behind a GSTR-1.</summary>
+public sealed partial class ExportService(IDbContextFactory<AppDb> dbf, ReconService recon, ImportService imports, WorkService works, SalesService salesService)
 {
     private const string Num = "#,##,##0.00;(#,##,##0.00);0.00", Day = "dd-mm-yyyy";
 
@@ -99,14 +99,7 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
         s.Cell(2, 1).Value = $"Stage: {w.Stage switch { Stage.InReview => "In review", Stage.Reviewed => $"Reviewed by {w.ReviewedBy}", Stage.DataReceived => "Data received", Stage.NotStarted => "Not started", _ => "Working" }}. Made on {Clock.Show(Clock.Now)}. Rules version {w.RulesVersion}.";
         s.Cell(3, 1).Value = "This shows what is in the books and what people decided. Confirm eligibility before filing.";
         var row = 5;
-        void Block(string name, string[] heads, IEnumerable<object?[]> data)
-        {
-            s.Cell(row, 1).Value = name; s.Cell(row++, 1).Style.Font.SetBold();
-            for (var i = 0; i < heads.Length; i++) { s.Cell(row, i + 1).Value = heads[i]; Head(s.Cell(row, i + 1)); }
-            row++;
-            foreach (var d in data) { for (var i = 0; i < d.Length; i++) Put(s.Cell(row, i + 1), d[i]); row++; }
-            row++;
-        }
+        void Block(string name, string[] heads, IEnumerable<object?[]> data) => row = ExportService.Block(s, row, name, heads, data);
         object?[] Tot(string n, IEnumerable<PurchaseLine> l) { var x = l.ToList(); return [n, x.Count, x.Sum(i => i.Taxable ?? 0), x.Sum(i => i.Cgst), x.Sum(i => i.Sgst), x.Sum(i => i.Igst), x.Sum(i => i.Cess), x.Sum(i => i.Tax)]; }
         string[] h = ["Rows", "Taxable", "CGST", "SGST", "IGST", "Cess", "Total Tax"];
         Block("By voucher type", ["Voucher Type", .. h], lines.GroupBy(l => l.VoucherTypeLabel).OrderBy(g => g.Key).Select(g => Tot(g.Key, g)).Append(Tot("Total", lines)));
@@ -116,6 +109,17 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
         Block("Exceptions", ["Exception", "Count", "Tax", "Still open"], finds.GroupBy(f => f.Title).OrderBy(g => g.Key).Select(g => new object?[] { g.Key, g.Count(), g.Sum(f => f.Amount), g.Count(f => f.IsOpen) }));
         Block("Files used", ["File", "Type", "Rows", "Imported by", "Imported at", "Control totals"], batches.Select(b => new object?[] { b.File.OriginalName, ImportService.KindName(b.Kind), b.Rows, b.ImportedBy, Clock.Show(b.ImportedAt), Totals.Of(b).Balanced ? "Agree" : "DO NOT AGREE" }));
         s.Column(1).Width = 44; s.Columns(2, 8).Width = 18;
+    }
+
+    /// <summary>A small table with its name, on a sheet that has several.</summary>
+    /// <returns>The row for the next one.</returns>
+    private static int Block(IXLWorksheet s, int row, string name, string[] heads, IEnumerable<object?[]> data)
+    {
+        s.Cell(row, 1).Value = name; s.Cell(row++, 1).Style.Font.SetBold();
+        for (var i = 0; i < heads.Length; i++) { s.Cell(row, i + 1).Value = heads[i]; Head(s.Cell(row, i + 1)); }
+        row++;
+        foreach (var d in data) { for (var i = 0; i < d.Length; i++) Put(s.Cell(row, i + 1), d[i]); row++; }
+        return row + 1;
     }
 
     private static void Head(IXLCell c) { c.Style.Font.SetBold().Font.SetFontColor(XLColor.White).Fill.SetBackgroundColor(XLColor.FromHtml("#1F4E5F")).Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Center); }
@@ -149,7 +153,7 @@ public sealed class ExportService(IDbContextFactory<AppDb> dbf, ReconService rec
         for (var i = 0; i < heads.Length; i++)
         {
             s.Cell(1, i + 1).Value = heads[i]; Head(s.Cell(1, i + 1));
-            s.Column(i + 1).Width = heads[i] switch { "Reason" or "Why" or "Detail" or "Remark" or "Reviewer Remark" or "Exception" or "Narration" or "What to Ask" => 48, "Supplier" or "Particulars" or "Ledgers" or "Item" or "File" or "Ledger" => 32, "GSTIN" or "Supplier Invoice No" or "Result" or "Match" or "Decision" or "Suggestion" => 21, _ => 15 };
+            s.Column(i + 1).Width = heads[i] switch { "Reason" or "Why" or "Detail" or "Remark" or "Reviewer Remark" or "Exception" or "Narration" or "What to Ask" or "Question" or "Correction" or "What to Do" => 48, "Supplier" or "Particulars" or "Ledgers" or "Item" or "File" or "Ledger" or "Buyer" or "Document" or "What It Is" => 32, "GSTIN" or "Supplier Invoice No" or "Result" or "Match" or "Decision" or "Suggestion" => 21, _ => 15 };
         }
         var r = 2;
         foreach (var d in data)

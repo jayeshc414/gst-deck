@@ -125,7 +125,7 @@ public sealed class RuleService(IDbContextFactory<AppDb> dbf, Demo demo)
     }
 }
 
-public sealed class ClientService(IDbContextFactory<AppDb> dbf)
+public sealed class ClientService(IDbContextFactory<AppDb> dbf, SalesService sales)
 {
     public async Task<List<Client>> ListAsync(bool includeInactive = false)
     {
@@ -161,6 +161,9 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
         if (c.Id != 0 && c.Gstin != edit.Gstin && await db.Workspaces.AnyAsync(w => w.ClientId == c.Id)) throw new UserException("This client already has work under the old GSTIN. A new GSTIN is a new registration, so add it as a new client.");
         Set("Name", c.Name, edit.Name, v => c.Name = v); Set("GSTIN", c.Gstin, edit.Gstin, v => c.Gstin = v); Set("Filer", c.Filer, edit.Filer, v => c.Filer = v);
         Set("Filing route", c.FilingRoute, edit.FilingRoute, v => c.FilingRoute = v, ReturnFiles.Name);
+        static string YesNo(bool b) => b ? "yes" : "no";
+        var again = c.Id != 0 && (c.LargeTurnover, c.MakesEInvoices) != (edit.LargeTurnover, edit.MakesEInvoices);
+        Set("Turnover above Rs 5 crore last year", c.LargeTurnover, edit.LargeTurnover, v => c.LargeTurnover = v, YesNo); Set("Makes e-invoices", c.MakesEInvoices, edit.MakesEInvoices, v => c.MakesEInvoices = v, YesNo);
         Set("State", c.StateCode, Gstin.StateOf(edit.Gstin)!, v => c.StateCode = v); Set("Assigned staff", c.AssignedToId, staff, v => c.AssignedToId = v, v => v is null ? "" : names.GetValueOrDefault(v, v));
         Set("Notes", c.Notes, edit.Notes, v => c.Notes = v); Set("Active", c.IsActive, edit.IsActive, v => c.IsActive = v);
         static string Show(IEnumerable<ClientContact> l) => string.Join("; ", l.Select(x => $"{x.Name}/{x.Role}/{x.Phone}/{x.Email}"));
@@ -175,6 +178,7 @@ public sealed class ClientService(IDbContextFactory<AppDb> dbf)
         if (c.Id == 0) { db.Clients.Add(c); await db.SaveChangesAsync(); db.Log(who, "Client added", $"{c.Name}, {c.Gstin}, {c.Filer}, filing route {ReturnFiles.Name(c.FilingRoute)}", c.Id); }
         else db.Log(who, "Client changed", string.Join("; ", changes), c.Id);
         await db.SaveChangesAsync();
+        if (again) await sales.ClientChangedAsync(c.Id, who); // other checks apply now
         return c.Id;
     }
 }

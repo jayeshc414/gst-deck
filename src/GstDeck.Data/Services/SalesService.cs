@@ -119,9 +119,24 @@ public sealed class SalesView
     public bool Has(FileKind k, DateOnly month) => Batches.Any(b => b.Kind == k && b.Month == month);
     /// <summary>Months whose sales come from a sheet and were not compared with a Tally export.</summary>
     public List<DateOnly> NotCompared => Months.Where(m => Has(FileKind.SalesSheet, m) && !Has(FileKind.SalesTally, m) && !Has(FileKind.BooksTally, m)).ToList();
+    /// <summary>It is open how these months agree with the books. Typed totals or a reason are enough, unless GSTR-1 is made in TallyPrime.</summary>
+    public bool BooksMissing => NotCompared.Count > 0 && (Client.FilingRoute == FilingRoute.TallyPrime || Typed is null && Return.NoBooksNote.Length == 0);
+    /// <summary>Months with sales that need an e-invoice, without the portal's list of them.</summary>
+    public List<DateOnly> EInvoicesMissing => !Work.Setup.MakesEInvoices ? [] : Work.Docs.Where(d => SalesCompare.NeedsEInvoice(d, Work.Setup)).Select(MonthOf).Distinct().Where(m => !Has(FileKind.EInvoices, m)).Order().ToList();
+    /// <summary>The list of documents (Table 13) is needed, and it is empty or the numbers changed after somebody checked it.</summary>
+    public bool IssuedMissing => !Return.IsIff && Work.Setup.Rules.DocumentsRequired(Return.Month) && Work.Docs.Count + Work.Reported.Count > 0 && (IssuedOld || Data.Issued.Count == 0);
     public static DateOnly MonthOf(SalesDoc d) => ((SalesRow)d.First).Month;
     /// <summary>The document was read from Tally, so the books have it.</summary>
     public bool FromTally(SalesDoc d) => TallyBatches.Contains(((SalesRow)d.First).BatchId);
+}
+
+/// <summary>A return as the screens show it.</summary>
+/// <param name="Stops">What has to be done before it can go to review.</param>
+public sealed record SalesState(SalesView View, List<SalesFindingRow> Findings, List<string> Stops, List<string> Warnings)
+{
+    /// <summary>What the reviewer sees, or before that the return as it is now.</summary>
+    public Gstr1Data Data => View.Sent?.Data ?? View.Data;
+    public List<CompareResult> Compared => View.Sent?.Compared ?? View.Compared;
 }
 
 /// <summary>Which part of a file to take in.</summary>
@@ -226,6 +241,61 @@ public sealed partial class SalesService(IDbContextFactory<AppDb> dbf, RuleServi
 
     // ---- working it out --------------------------------------------------
     public async Task<SalesView> ViewAsync(int returnId, CancellationToken ct = default) { await using var db = await dbf.CreateDbContextAsync(ct); return await LoadAsync(db, returnId, ct); }
+
+    public async Task<SalesState> StateAsync(int returnId, CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        var v = await LoadAsync(db, returnId, ct); var (stops, warn) = await ReadyAsync(db, v);
+        return new(v, await FindingsAsync(returnId), stops, warn);
+    }
+
+    /// <summary>The returns of a period that are recorded as filed.</summary>
+    public async Task<HashSet<int>> FiledAsync(int workspaceId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return (await (from r in db.SalesReturns where r.WorkspaceId == workspaceId from f in db.Filings where f.ClientId == r.Workspace.ClientId && f.Return == r.Return && f.Month == r.Month select r.Id).ToListAsync()).ToHashSet();
+    }
+
+    /// <summary>Files that the sales of a period were read from.</summary>
+    public async Task<List<int>> FilesInUseAsync(int workspaceId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Batches.Where(b => b.WorkspaceId == workspaceId && b.IsCurrent && b.Month != null).Select(b => b.FileId).Distinct().ToListAsync();
+    }
+
+    /// <summary>The tax of an approved return, to compare it with the portal. Null when it is not approved.</summary>
+    public async Task<SaleSum?> ApprovedTaxAsync(int returnId)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.SalesReturns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == returnId) is { Stage: Stage.Reviewed } r ? SalesSnapshot.Of(r)?.Data.ToPay : null;
+    }
+
+    /// <summary>The day on which the client sent the sales. It is filled in by itself with the first file.</summary>
+    public Task SetReceivedAsync(int returnId, DateOnly? on, Actor who) => Change(returnId, who, (db, r) =>
+    {
+        NeedOpen(r);
+        if (on > Clock.Today) throw new UserException("The date is in the future.");
+        r.DataReceivedOn = on; if (on is not null && r.Stage == Stage.NotStarted) r.Stage = Stage.DataReceived; else if (on is null && r.Stage == Stage.DataReceived) r.Stage = Stage.NotStarted;
+        db.Log(who, "Sales data received", $"{r.Label}: {(on is { } d ? $"{d:dd-MM-yyyy}" : "date removed")}", r.Workspace.ClientId, r.WorkspaceId);
+        return Task.CompletedTask;
+    }, run: false);
+
+    /// <summary>Works out the open returns of a client again, after something about the client changed that they depend on.</summary>
+    internal async Task ClientChangedAsync(int clientId, Actor who)
+    {
+        List<int> open;
+        await using (var db = await dbf.CreateDbContextAsync()) open = await db.SalesReturns.Where(r => r.Workspace.ClientId == clientId && r.Stage == Stage.Working).Select(r => r.WorkspaceId).Distinct().ToListAsync();
+        foreach (var id in open) await RunAgainAsync(clientId, id, who);
+    }
+
+    private async Task RunAgainAsync(int clientId, int workspaceId, Actor who)
+    {
+        await using var db = await dbf.CreateDbContextAsync();
+        using var _ = await locks.TakeAsync(clientId);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await RunOpenAsync(db, workspaceId, who);
+        await tx.CommitAsync();
+    }
 
     public async Task<List<SalesFindingRow>> FindingsAsync(int returnId)
     {

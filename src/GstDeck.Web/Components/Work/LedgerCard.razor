@@ -1,0 +1,33 @@
+@* Asks what the tax ledgers are whose names do not say it. The same questions for purchases and for sales. *@
+<div class="card">@{ var open = Ledgers.Where(Open).ToList(); }
+    @if (open.Count > 0) { <h2>What are these @open.Count tax ledger@(open.Count == 1 ? "" : "s")?</h2><p class="lead">A name such as "CGST 9%" can be input tax or output tax. The app does not guess, because @Why. Your answer is remembered for this client.</p> @foreach (var l in open) { @One(l) } <button class="main" disabled="@(Busy || _answers.All(a => a.Value.Use == LedgerUse.Unclassified))" @onclick="Save">@(Busy ? "Reading the file again…" : "Save the answers")</button> }
+    @if (Ledgers.Count > open.Count) { <details><summary>@(Ledgers.Count - open.Count) ledgers were classified by a person. Change them</summary>@foreach (var l in Ledgers.Except(open)) { @One(l) }<button disabled="@Busy" @onclick="Save">Save changes</button></details> }</div>
+@code {
+    public sealed class Answers : Dictionary<string, (LedgerUse Use, TaxHead? Head, decimal? Rate)>;
+    private sealed class Answer { public LedgerUse Use; public TaxHead? Head; public decimal? Rate; }
+
+    [Parameter, EditorRequired] public List<LedgerUsage> Ledgers { get; set; } = []; [Parameter, EditorRequired] public Dictionary<string, LedgerClass> Known { get; set; } = [];
+    /// <summary>What a wrong guess would do.</summary>
+    [Parameter] public string Why { get; set; } = ""; [Parameter] public bool Busy { get; set; } [Parameter] public EventCallback<Answers> OnSave { get; set; }
+    private Dictionary<string, Answer> _answers = []; private List<LedgerUsage>? _shown;
+
+    /// <summary>The ledgers that a person has to explain, or has explained. The open ones first.</summary>
+    public static List<LedgerUsage> ToShow(IEnumerable<LedgerUsage> all) => all.Where(l => Open(l) || l.Class.ByPerson).DistinctBy(l => l.Name).OrderBy(l => l.Class.ByPerson).ToList();
+    private static bool Open(LedgerUsage l) => l.Class.Use == LedgerUse.Unclassified;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_shown, Ledgers)) return;
+        _shown = Ledgers; _answers = Ledgers.ToDictionary(l => l.Name, l => Known.TryGetValue(l.Name, out var k) ? new Answer { Use = k.Use, Head = k.Head, Rate = k.Rate } : new Answer { Head = l.Class.Head, Rate = l.Class.Rate });
+    }
+    private Task Save() { var all = new Answers(); foreach (var (name, a) in _answers) all[name] = (a.Use, a.Head, a.Rate); return OnSave.InvokeAsync(all); }
+
+    private static readonly (LedgerUse Use, string Name, string Say)[] Uses =
+    [
+        (LedgerUse.Input, "Input tax", "GST paid on purchases, which the client claims"), (LedgerUse.Output, "Output tax", "GST charged on sales"), (LedgerUse.Both, "Both in one ledger", "Purchases and sales use the same ledger"),
+        (LedgerUse.ReverseCharge, "Reverse charge input", "Input tax on RCM purchases"), (LedgerUse.Import, "Import input", "IGST paid to customs"), (LedgerUse.Ignore, "Not GST", "Has nothing to do with GST input or output"),
+    ];
+    private RenderFragment<LedgerUsage> One => l => @<div class="item">@{ var a = _answers[l.Name]; }<div class="item-top"><div><h3>@l.Name</h3><p class="muted">In group @l.Group. @l.Hint</p></div><div class="amt">@Show.Money(l.Debit)<div class="muted">debit, and @Show.Money(l.Credit) credit</div></div></div>
+        <div class="picks">@foreach (var (use, name, say) in Uses) { <label class="pick @(a.Use == use ? "on" : "")"><input type="radio" name="@("use-" + l.Name)" checked="@(a.Use == use)" @onchange="() => a.Use = use" /><span><b>@name</b>@say</span></label> }</div>
+        @if (a.Use is LedgerUse.Input or LedgerUse.Output or LedgerUse.Both or LedgerUse.ReverseCharge or LedgerUse.Import) { <div class="bar"><label>Tax<select @bind="a.Head"><option value="">Choose</option><option value="@TaxHead.Cgst">CGST</option><option value="@TaxHead.Sgst">SGST / UTGST</option><option value="@TaxHead.Igst">IGST</option><option value="@TaxHead.Cess">Cess</option></select></label><label>Full GST rate %<input type="number" step="0.01" min="0" max="100" @bind="a.Rate" /></label><span class="muted">For CGST 9%, the full rate is 18. Leave it blank if the ledger holds several rates.</span></div> }</div>;
+}

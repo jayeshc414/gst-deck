@@ -1,0 +1,14 @@
+@* The same document on both sides. Only what differs is coloured. *@
+<div class="scroll"><table class="compare"><thead><tr><th></th><th>In the sales here</th><th>In @Where</th><th>Difference</th></tr></thead><tbody>
+@foreach (var (name, a, b, diff, same) in Rows()) { <tr class="@(same ? "" : "differs")"><th scope="row">@name</th><td>@(a.Length > 0 ? a : "–")</td><td>@(b.Length > 0 ? b : "–")</td><td>@(same ? "Same" : diff)</td></tr> }
+</tbody></table></div>
+@code {
+    [Parameter, EditorRequired] public CompareRow Of { get; set; } = default!; [Parameter] public string Where { get; set; } = "the books";
+    private IEnumerable<(string, string, string, string, bool)> Rows()
+    {
+        var (m, o) = (Of.Mine, Of.Other); var both = m is not null && o is not null;
+        (string, string, string, string, bool) Text(string n, Func<SalesDoc, string> get) { var (a, b) = (m is null ? "" : get(m), o is null ? "" : get(o)); return (n, a, b, both ? "Different" : "", both && a == b); }
+        yield return Text("Number", d => d.First.Number); yield return Text("Date", d => Show.Date(d.First.Date)); yield return Text("Buyer's GSTIN", d => d.First.BuyerGstin); yield return Text("Place of supply", d => States.Name(d.First.PlaceOfSupply)); yield return Text("Supply type", d => SaleWords.Label(d.First.Supply));
+        foreach (var (name, a, b) in SalesCompare.Heads(m?.Sum ?? new(), o?.Sum ?? new())) if (a != 0 || b != 0) yield return (name == "Taxable value" ? "Value before tax" : name, m is null ? "" : Show.Money(a), o is null ? "" : Show.Money(b), both ? Show.Money(a - b) : "", both && a == b);
+    }
+}

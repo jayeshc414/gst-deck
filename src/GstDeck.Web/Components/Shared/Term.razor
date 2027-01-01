@@ -1,3 +1,4 @@
+@preservewhitespace false
 @* A word with its meaning on hover or keyboard focus. *@
 <span class="term" tabindex="0">@(Text ?? Name)<span class="tip" role="tooltip"><b>@Name</b>@Guide.Terms.GetValueOrDefault(Name)</span></span>
 @code { [Parameter, EditorRequired] public string Name { get; set; } = ""; [Parameter] public string? Text { get; set; } }

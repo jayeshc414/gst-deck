@@ -2,14 +2,19 @@
 @inherits PageBase
 <PageTitle>Help - GST Deck</PageTitle>
 <PageHead Title="Help and GST terms"><Sub>How a month works in GST Deck, who does what, and what the words mean.</Sub></PageHead>
-<h2>One client, one month</h2>
+<p class="lead">Each month of a client has two parts. The sales come first, because GSTR-1 is due earlier. Then the purchases, for the credit in GSTR-3B.</p>
+<h2 style="margin-top:1rem">Sales and GSTR-1</h2>
+<div class="flow">
+    @foreach (var (n, t, d) in Sales) { <div><span class="dot now">@n</span><h3 style="margin-top:.5rem">@t</h3><p class="muted">@d</p></div> }
+</div>
+<h2 style="margin-top:1.4rem">Purchases and ITC</h2>
 <div class="flow">
     @foreach (var (n, t, d) in Flow) { <div><span class="dot now">@n</span><h3 style="margin-top:.5rem">@t</h3><p class="muted">@d</p></div> }
 </div>
 <div class="cards" style="margin-top:1.2rem">
     <div class="card"><h2>What the app does</h2><p>It reads the files you give it, compares them, explains every difference and suggests what to do.</p></div>
     <div class="card"><h2>What the app never does</h2><p>It never signs in to the GST portal, files a return, asks for an OTP, or sends a message to anyone. It never decides for you.</p></div>
-    <div class="card"><h2>Who does what</h2><p><b>Staff</b> import files and decide exceptions. <b>Reviewers</b> check the work and approve it. <b>Admins</b> also manage users, settings, rules and backups.</p></div>
+    <div class="card"><h2>Who does what</h2><p><b>Staff</b> import files, correct what is wrong and answer the questions. <b>Reviewers</b> check the work and approve it. <b>Admins</b> also manage users, settings, rules and backups.</p></div>
 </div>
 <div class="card"><h2>Match results</h2><dl class="terms">
     <dt><span class="tag green">Exact match</span></dt><dd>Number, date and every amount are the same on both sides.</dd>
@@ -20,9 +25,19 @@
     <dt><span class="tag grey">Not expected</span></dt><dd>It is on one side only, and that is correct. For example, an ITC reversal has no supplier invoice.</dd></dl></div>
 <div class="card"><h2>Two ways to prepare GSTR-1</h2><p>Each client has a filing route. Set it on the client's page.</p>
     <dl class="terms">@foreach (var (r, say) in Guide.Routes) { <dt>@ReturnFiles.Name(r)</dt><dd>@say</dd> }</dl>
-    <p class="muted" style="margin-top:.8rem">These files come with the sales stage. Until then, prepare GSTR-1 as you do now and record its ARN on the status board. The purchase work is the same for both.</p></div>
+    <p class="muted" style="margin-top:.8rem">Everything before the file is the same for both: import, check, compare and review. A file is made only from an approved return.</p></div>
+<div class="card"><h2>Where a sale goes in GSTR-1</h2><p class="muted">The app sorts the sales by itself, and shows the reason for each one.</p><dl class="terms">@foreach (var t in Enum.GetValues<SalesTable>().GroupBy(Gstr1.Number)) { <dt>Table @t.Key</dt><dd>@string.Join(". ", t.Select(Gstr1.Name))</dd> }<dt>Table 12</dt><dd>All sales by HSN code</dd><dt>Table 13</dt><dd>The numbers of all documents issued</dd></dl></div>
 <div class="card"><h2>GST terms</h2><dl class="terms">@foreach (var (k, v) in Guide.Terms) { <dt>@k</dt><dd>@v</dd> }</dl><p class="muted" style="margin-top:.8rem">Short explanations to help you work. They are not legal advice.</p></div>
 @code {
+    private static readonly (int, string, string)[] Sales =
+    [
+        (1, "Import the sales", "From Tally, Excel or CSV. The control totals show that nothing was lost."),
+        (2, "Check", "Correct what the portal would refuse. Answer the questions about what looks unusual."),
+        (3, "Compare", "With the books, and with the e-invoices that the portal has already. So no sale is missing or counted twice."),
+        (4, "Look at the tables", "The app puts each sale in its table. Check the list of documents issued."),
+        (5, "Review", "A reviewer looks at the totals and open questions, and approves the return."),
+        (6, "File", "Get the file for the portal or for TallyPrime. File yourself, compare the totals and record the ARN."),
+    ];
     private static readonly (int, string, string)[] Flow =
     [
         (1, "Import purchases", "Give it the Tally XML or an Excel register. If a tax ledger is unclear, the app asks what it is."),

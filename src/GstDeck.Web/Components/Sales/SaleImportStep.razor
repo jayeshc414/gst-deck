@@ -1,0 +1,94 @@
+@inherits SaleBase
+<Explain Title="What this step does" Open="@(_sales.Count == 0)">
+    <p>This takes in everything the client sold in @V.Work.Setup.Period(): invoices, credit and debit notes, exports, exempt sales and advances. The next steps check it and sort it into the tables of <Term Name="GSTR-1" />.</p>
+    <p>One file is enough: a Tally export, or the client's sales list in Excel. The file is kept as it is. Corrections are made on top of it, each with a name and a reason.</p></Explain>
+<Message Error="@Error" Done="@Done" />
+@if (_map is not null)
+{
+    <ColumnCard TMap="SalesMapping" TField="SalesField" Sheets="_sheets" Map="_map" MapChanged="Mapped" Saved="_saved" Fill="(m, h) => SalesSheet.Fill(m, h, null)" Problems="SalesSheet.Problems" Label="SalesSheet.Label" Button="Import sales" Busy="Busy" OnImport="SaveSheet" OnCancel="() => _map = null"
+        Hint="Several columns can feed one tax or value. For example &quot;CGST 9%&quot; and &quot;CGST 2.5%&quot; are both CGST and are added together.">
+        <h3>Rows in this file</h3><p>@foreach (var (m, n) in _rows) { <span class="tag @(m is null || V.Months.Contains(m.Value) ? "blue" : "grey")">@(m is { } x ? Show.Month(x) : "No date"): @n.ToString("N0")</span> }</p>
+        @if (_rows.Any(r => r.Month < R.Start || r.Month > R.Month)) { <p class="muted">Rows of other months are left out, and the control totals show how much that is.</p> }
+        @Which</ColumnCard>
+}
+else
+{
+    @if (_ledgers.Count > 0 && CanEdit) { <LedgerCard Ledgers="_ledgers" Known="_known" Busy="Busy" Why="a wrong guess changes the tax to pay" OnSave="Classify" /> }
+    @if (CanEdit && (Missing || _more))
+    {
+        @if (_sales.Count > 0 && Missing) { <h2>Still to import: @string.Join(" and ", _empty.Select(Show.Month))</h2> }
+        @if (_months.Any(m => !_empty.Contains(m)))
+        {
+            <div class="picks" role="radiogroup" aria-label="What to do with the present import">
+                <label class="pick @(!_add ? "on" : "")"><input type="radio" name="how" checked="@(!_add)" @onchange="() => _add = false" /><span><b>Replace what is there</b>Use this when you have a corrected or fuller file. Corrections are used again where they still fit.</span></label>
+                <label class="pick @(_add ? "on" : "")"><input type="radio" name="how" checked="@_add" @onchange="() => _add = true" /><span><b>Add to what is there</b>Use this when the sales are split over several files, or for sales that are not in Tally.</span></label></div>
+        }
+        @Which
+        <div class="cards">
+            <div class="card"><h2>From Tally (XML)</h2>
+                @if (_tally is { } t) { <p>A Tally export of this period is here already. It has the sales too.</p><p class="muted">@t.OriginalName, uploaded by @t.UploadedBy on @Clock.Show(t.UploadedAt).</p><button class="main" disabled="@Busy" @onclick="() => Tally(t.Id)">Take the sales from this file</button><p class="muted" style="margin-top:.8rem">Or use a newer export:</p> }
+                else { <p>Best choice when the client uses TallyPrime. The app reads the accounts of each entry, so sales in journals and receipts are found too.</p><p class="muted">Export the company data from Tally as XML with <b>all masters and all vouchers</b>.</p> }
+                <Upload Text="Choose Tally XML" Accept=".xml" W="W" Kind="FileKind.SalesTally" Disabled="Busy" OnSaved="Tally" />@if (Busy && _read > 0) { <p>@_read.ToString("N0") vouchers read…</p> }</div>
+            <div class="card"><h2>From Excel or CSV</h2><p>For a sales register, a billing program or the client's own list. You tell the app what each column is, once per client.</p><p class="muted">Needs the value before tax, and the tax or the GST rate. Works with .xlsx, .xls and .csv.</p>
+                <Upload Text="Choose Excel or CSV" Accept=".xlsx,.xls,.csv" W="W" Kind="FileKind.SalesSheet" Disabled="Busy" OnSaved="Preview" /></div>
+            @if (_empty.Count > 0)
+            {
+                <div class="card"><h2>No sales@(_empty.Count < V.Months.Count() ? $" in {string.Join(", ", _empty.Select(Show.Month))}" : "")</h2><p>If the client sold nothing, say so here. @(R.IsIff ? "The monthly file is optional, so you can also drop it." : "A Nil GSTR-1 still has to be filed.")</p>
+                    @if (R.NoSalesNote.Length > 0) { <p><b>Marked:</b> @R.NoSalesNote</p><button disabled="@Busy" @onclick='() => Act(() => Svc.SetNoSalesAsync(R.Id, "", Me))'>Remove the mark</button> } else { <label>How do you know?<input @bind="_nil" placeholder="For example: client confirmed by phone" /></label><button style="margin-top:.6rem" disabled="@Busy" @onclick="Nil">There were no sales</button> }</div>
+            }
+        </div>
+        @if (_more) { <button @onclick="() => _more = false">Cancel</button> }
+    }
+    @if (_sales.Count == 0 && !CanEdit) { <div class="card"><p>@(R.NoSalesNote.Length > 0 ? $"No sales: {R.NoSalesNote}" : "No sales are imported yet.")</p></div> }
+    @if (_sales.Count > 0)
+    {
+        <Proof Batches="_sales" />
+        <div class="head" style="margin-top:1.6rem"><div class="grow"><h2>Sales in the files</h2><p class="muted">Choose a row to see the document, its table and the reason. Credit notes are minus.</p></div>
+            <div class="acts"><label>Find<input @bind="_find" @bind:event="oninput" @bind:after="Filter" placeholder="Number, buyer or GSTIN" /></label><label>Show<select @bind="_only" @bind:after="Filter"><option value="">All (@_all.Count.ToString("N0"))</option>@foreach (var g in _all.SelectMany(d => d.In.Select(t => (Name: t.Text, t.Order))).GroupBy(t => t.Name).OrderBy(g => g.Min(t => t.Order))) { <option value="@g.Key">@g.Key (@g.Count().ToString("N0"))</option> }@if (_all.Any(d => d.Fixed)) { <option value="fixed">Corrected (@_all.Count(d => d.Fixed).ToString("N0"))</option> }</select></label>@if (CanEdit && !_more && !Missing) { <button @onclick="() => _more = true">Import another file</button> }</div></div>
+        <Paged Items="_show" Empty="No document fits."><Head><th>Date</th><th>Number</th><th>Buyer</th><th>Place of supply</th><th>Goes in</th><th class="n">Value before tax</th><th class="n">Tax</th><th class="n">Total</th></Head>
+            <Row Context="d">@{ var l = d.Doc.First; }<tr class="pick-row @(_open == l.SourceKey ? "on" : "")" @onclick="() => _open = _open == l.SourceKey ? null : l.SourceKey"><td class="nw">@Show.Date(l.Date)</td><td><button class="link" aria-expanded="@(_open == l.SourceKey ? "true" : "false")">@(l.Number.Length > 0 ? l.Number : "No number")</button>@if (l.Doc != SaleDoc.Invoice) { <div class="muted">@SaleWords.Label(l.Doc)</div> }</td><td>@l.BuyerName<div class="muted mono">@l.BuyerGstin</div></td><td>@States.Name(l.PlaceOfSupply)</td><td>@foreach (var t in d.In) { <span class="tag @t.Colour">@t.Text</span> } @if (d.Fixed) { <span class="tag amber">corrected</span> }</td><td class="n">@Show.Money(d.Doc.Sum.Taxable)</td><td class="n">@Show.Money(d.Doc.Sum.Tax)</td><td class="n">@Show.Money(d.Doc.Value)</td></tr>
+                @if (_open == l.SourceKey) { <tr class="open-row"><td colspan="8"><SaleDocBox S="S" Doc="d.Doc" Changed="Changed" Edit="true" @key="l.SourceKey" /></td></tr> }</Row></Paged>
+        var sum = _show.Aggregate(new SaleSum(), (a, d) => a + d.Doc.Sum);
+        <p><b>@_show.Count.ToString("N0") document@(_show.Count == 1 ? "" : "s").</b> Value before tax @Show.Money(sum.Taxable), IGST @Show.Money(sum.Igst), CGST @Show.Money(sum.Cgst), SGST @Show.Money(sum.Sgst)@(sum.Cess != 0 ? $", cess {Show.Money(sum.Cess)}" : "")</p>
+    }
+}
+@code {
+    /// <summary>One document can be in two tables, when a part of it is exempt.</summary>
+    private sealed record Entry(SalesDoc Doc, (string Text, int Order, string Colour)[] In, bool Fixed);
+    private List<ImportBatch> _sales = []; private List<DateOnly> _empty = []; private StoredFile? _tally; private List<LedgerUsage> _ledgers = []; private Dictionary<string, LedgerClass> _known = [];
+    private List<Entry> _all = [], _show = []; private string _find = "", _only = "", _nil = ""; private string? _open; private bool _more, _add, _earlier; private int _read; private HashSet<DateOnly> _months = [];
+
+    /// <summary>A month of the return has no sales yet, and nobody has said that there were none.</summary>
+    private bool Missing => _sales.Count == 0 || _empty.Count > 0 && R.NoSalesNote.Length == 0;
+
+    protected override async Task LoadAsync()
+    {
+        _sales = V.Batches.Where(b => b.Kind is FileKind.SalesSheet or FileKind.SalesTally).ToList(); _empty = V.Months.Where(m => !_sales.Any(b => b.Month == m)).ToList();
+        var used = _sales.Select(b => b.FileId).ToHashSet(); _tally = (await Svc.TallyFilesAsync(W.Id)).FirstOrDefault(f => !used.Contains(f.Id));
+        _known = await Imports.LedgersAsync(W.ClientId); _ledgers = LedgerCard.ToShow(_sales.Where(b => b.Kind == FileKind.SalesTally).SelectMany(b => SalesDetail.Of(b).Tally?.Ledgers ?? []));
+        _months = _empty.Count > 0 ? [.. _empty] : [.. V.Months];
+        var w = V.Work; var fixes = V.Fixes.Select(f => f.DocKey).ToHashSet();
+        Entry E(SalesDoc d, params (string, int, string)[] at) => new(d, at, fixes.Contains(d.First.SourceKey));
+        _all = [.. w.Docs.Select(d => E(d, [.. d.Lines.Select(l => Gstr1.TableOf(l, d.Value, w.Setup)).Distinct().Order().Select(t => ($"Table {Gstr1.Number(t)}", (int)t, "blue"))])), .. w.Later.Select(d => E(d, ("Quarter's GSTR-1", 50, "grey"))), .. w.Reported.Select(d => E(d, ("Reported in IFF", 51, "grey"))), .. w.LeftOut.Select(d => E(d, ("Left out", 52, "red")))];
+        Filter();
+    }
+    private void Filter() => _show = _all.Where(d => (_only.Length == 0 || d.In.Any(t => t.Text == _only) || _only == "fixed" && d.Fixed) && (_find.Trim().Length == 0 || $"{d.Doc.First.Number} {d.Doc.First.BuyerName} {d.Doc.First.BuyerGstin}".Contains(_find.Trim(), StringComparison.OrdinalIgnoreCase))).ToList();
+
+    private SalesPick Pick => new([.. _months], _earlier, _add && _sales.Count > 0);
+    private void Close() => (_map, _more, _add, _earlier, _read, _open) = (null, false, false, false, 0, null);
+    private Task Nil() => Act(async () => { if (string.IsNullOrWhiteSpace(_nil)) throw new UserException("Write how you know that there were no sales."); await Svc.SetNoSalesAsync(R.Id, _nil, Me); _nil = ""; }, "Marked as no sales.");
+    private Task Tally(int id) => Act(async () => { _read = 0; await Svc.ImportTallyAsync(id, false, Pick, Me, new Reader(n => InvokeAsync(() => { _read = n; StateHasChanged(); }))); Close(); }, "Sales imported from Tally.");
+    private Task Classify(LedgerCard.Answers a) => Act(() => Svc.ClassifyAsync(W.Id, a, Me), "Saved. The Tally file was read again with your answers.");
+    private sealed class Reader(Action<int> f) : IProgress<int> { public void Report(int value) => f(value); }
+
+    /// <summary>Which part of the file belongs here.</summary>
+    private RenderFragment Which => @<div class="bar">
+        @if (V.Months.Count() > 1) { <div><b>Take in the sales of</b><br />@foreach (var m in V.Months) { <label class="line"><input type="checkbox" checked="@_months.Contains(m)" @onchange="() => { if (!_months.Remove(m)) _months.Add(m); }" /> @Show.Month(m)</label> }</div> }
+        <label class="line"><input type="checkbox" @bind="_earlier" /> Also take documents dated before @Show.Date(R.Start), because no return has them yet</label></div>;
+
+    // ---- a sheet ---------------------------------------------------------
+    private SalesMapping? _map; private List<Sheet> _sheets = []; private int _file; private bool _saved; private List<(DateOnly? Month, int Rows)> _rows = [];
+    private Task Preview(int id) => Run(async () => { (_sheets, var map, _saved) = await Svc.PreviewAsync(id); _file = id; Mapped(map); });
+    private void Mapped(SalesMapping map) => (_map, _rows) = (map, SalesSheet.Months(_sheets, map));
+    private Task SaveSheet() => Act(async () => { await Svc.ImportSheetAsync(_file, _map!, Pick, Me); Close(); }, "Sales imported. The column choices are saved for this client.");
+}

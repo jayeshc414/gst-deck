@@ -8,28 +8,40 @@ public static class Guide
     public static readonly IReadOnlyDictionary<string, string> Terms = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["ARN"] = "Application Reference Number. The 15-character number the GST portal gives when a return is filed. It is the proof of filing.",
+        ["Advance"] = "Money received before the invoice. For services, GST is due on it in the month of receipt. Later it is set off against the invoice. Since November 2017 there is no GST on advances for goods.",
+        ["B2B and B2C"] = "B2B are sales to buyers with a GSTIN. They are listed one by one. B2C are sales to consumers without a GSTIN. Most of them are reported as totals.",
         ["Control totals"] = "A check that no tax was lost. Tax read from the file must equal the tax in the register, plus what was left out on purpose, plus what is waiting for an answer.",
-        ["Credit note"] = "A supplier's document that lowers an earlier invoice, for example when goods are returned. It reduces ITC. In the client's books it is usually a debit note.",
+        ["Credit note"] = "A seller's document that lowers an earlier invoice, for example when goods are returned. For purchases it reduces ITC, and in the client's books it is usually a debit note. For sales it reduces the tax to pay.",
+        ["Deemed export"] = "A sale within India that the law treats like an export, for example to a unit that makes goods for export. Tax is charged, and a refund can be claimed.",
+        ["Documents issued"] = "Table 13 of GSTR-1: the first and last number of each series of invoices and notes, and how many were cancelled.",
+        ["E-invoice"] = "An invoice that is registered on the government's invoice portal and gets a number there, the IRN. It is compulsory above a certain turnover. The portal puts these invoices in GSTR-1 by itself.",
         ["Filing route"] = "How a client's GSTR-1 is prepared: with a file to upload to the GST portal, or with sales entries to import into TallyPrime. It is set for each client. A person always uploads, imports and files.",
         ["GSTIN"] = "The 15-character GST registration number. The last character is a check digit, so most typing mistakes can be caught.",
         ["GSTR-1"] = "The return in which a business reports its sales. A supplier's GSTR-1 is what feeds the client's IMS and GSTR-2B.",
         ["GSTR-2B"] = "A monthly statement on the GST portal that lists the ITC available from suppliers' returns. It is the main proof for claiming ITC.",
         ["GSTR-3B"] = "The return in which the client claims ITC and pays the tax.",
+        ["HSN code"] = "A number that says what was sold. Services have an SAC, which starts with 99. GSTR-1 needs a summary of all sales by HSN code.",
         ["IFF"] = "Invoice Furnishing Facility. Lets a quarterly filer report some sales invoices in the first two months of a quarter. It is optional.",
         ["IMS"] = "Invoice Management System on the GST portal. Suppliers' invoices arrive here, and the client can accept, reject or keep each one pending. No action counts as accepted.",
+        ["IRN"] = "Invoice Reference Number. The number that an e-invoice gets from the invoice portal.",
         ["ITC"] = "Input Tax Credit. GST paid on purchases, which the client can set off against GST on sales.",
+        ["LUT"] = "Letter of Undertaking. With it, a business can export or sell to an SEZ without charging IGST.",
+        ["Nil rated, exempt, non-GST"] = "Three kinds of sales without GST. Nil rated goods have a rate of 0%. Exempt ones are freed by a notification. Non-GST ones, such as petrol, are outside GST.",
+        ["Place of supply"] = "The state where a sale counts. If it is the seller's own state, the tax is CGST and SGST. If it is another state, the tax is IGST.",
         ["PMT-06"] = "The challan used by quarterly filers to pay tax for the first two months of a quarter.",
         ["Reverse charge"] = "The buyer, not the seller, pays the GST to the government. Also called RCM. The buyer may then claim it as ITC if it is eligible.",
         ["Rule 37A"] = "If a supplier does not file GSTR-3B by 30 September after the financial year, the ITC on that supply must be reversed by 30 November. It can be taken back once the supplier files.",
+        ["Section 9(5)"] = "Services for which an e-commerce operator pays the GST in place of the seller, for example rides, or food from a restaurant ordered in an app.",
         ["Section 17(5)"] = "The list of purchases on which ITC is blocked, for example food and catering, or many motor vehicles, with some exceptions.",
+        ["SEZ"] = "Special Economic Zone. Sales to a unit there are treated like exports: with IGST that can be refunded, or without tax under an LUT.",
         ["Taxable value"] = "The invoice amount before GST.",
     };
 
     /// <summary>The two ways to prepare a client's GSTR-1.</summary>
     public static readonly IReadOnlyList<(FilingRoute Route, string Say)> Routes =
     [
-        (FilingRoute.GstPortal, "The app will make a file in the portal's own format. You upload it on the GST portal, check it and file there."),
-        (FilingRoute.TallyPrime, "The app will make sales entries to import into the client's TallyPrime. You check them and prepare GSTR-1 there."),
+        (FilingRoute.GstPortal, "The app makes a file in the portal's format. You upload it on the GST portal, check it and file there."),
+        (FilingRoute.TallyPrime, "The app makes the sales entries that TallyPrime does not have yet. You import them, and prepare GSTR-1 in TallyPrime."),
     ];
 
     public sealed record Help(string Why, string Do);

@@ -1,0 +1,96 @@
+@inherits SaleBase
+@inject ReturnFiles Files
+@inject TallyEntryService Tally
+<Message Error="@Error" Done="@Done" />
+@if (R.Stage != Stage.Reviewed) { <div class="card"><Blank Icon="lock" Title="Not approved yet"><p>The files are made from the approved return, so that nobody uploads numbers that can still change.</p><a class="button main" href="@Url("review")">Go to the review</a></Blank></div> return; }
+@{ var n = 0; var d = S.Data; var name = ReturnFiles.Name(R.Return); var pay = d.ToPay; var portal = V.Sent!.Route == FilingRoute.GstPortal && C.FilingRoute == FilingRoute.GstPortal; var here = d.Docs.Count(x => x.OnPortal); }
+@if (V.Filed is null) { <Explain Title="What this step does" Open="true"><p>@(portal ? $"The app makes a file in the GST portal's format. You upload it, compare the totals, and file the {name} there." : $"This client's {name} is prepared in TallyPrime. The app gives you what TallyPrime does not have yet. You import it, compare the totals, and file from there.") The app itself never signs in, uploads or files anything.</p></Explain> }
+<div class="card"><dl class="facts"><div><dt>Return</dt><dd>@name for @V.Work.Setup.Period()</dd></div><div><dt>GSTIN</dt><dd class="mono">@d.Gstin</dd></div><div><dt>Approved</dt><dd>by @R.ReviewedBy on @Clock.Show(R.ReviewedAt)</dd></div><div><dt>Value of all sales</dt><dd>@Show.Money(d.Total.Taxable)</dd></div><div><dt>Tax on these sales</dt><dd>@Show.Money(pay.Tax)</dd></div>
+    <div><dt>Filing route</dt><dd>@ReturnFiles.Name(C.FilingRoute) @if (Me.CanWork) { <a href="/clients/@C.Id" style="font-weight:400">Change</a> }</dd></div></dl>
+    @if (V.Sent.Route != C.FilingRoute) { <div class="alert warn">The filing route was changed after the approval. Ask the reviewer to open the return again and approve it once more.</div> }
+    <a href="/download/sales/@R.Id" download>Download the working in Excel</a></div>
+    @if (portal)
+    {
+        <div class="card read"><h2>@(++n). Download the file</h2>
+            @if (_problem.Length > 0) { <p>@_problem</p> }
+            else
+            {
+                @foreach (var f in _files) { <p><Icon Name="file" Size="16" /> <span class="mono">@f.Name</span> <span class="muted">@Show.Size(f.Size)</span></p> }
+                <a class="button main" href="@Download" download><Icon Name="down" Size="18" /> Download @(_files.Count > 1 ? $"the {_files.Count} files" : "the file")</a>
+                @if (_files.Count > 1) { <p class="muted">The portal takes only a limited number of rows in one file. Unpack the zip and upload the files one after the other, in the order of their numbers.</p> }
+            }
+            @if (here > 0) { <div class="alert info" style="margin:.8rem 0 0">@(here == 1 ? "1 sale is" : $"{here:N0} sales are") not in the file, because the portal has @(here == 1 ? "it" : "them") from the e-invoice@(here == 1 ? "" : "s") already.</div> }</div>
+        @if (_problem.Length == 0)
+        {
+            <div class="card read"><h2>@(++n). Upload it on the GST portal</h2><ol class="do">
+                <li>Sign in at <span class="mono">www.gst.gov.in</span>. Open <b>Services &gt; Returns &gt; Returns Dashboard</b>.</li>
+                <li>Choose the year <b>@Year(R.Month)</b>, the quarter and the month <b>@R.Month.ToString("MMMM", CultureInfo.InvariantCulture)</b>, then <b>SEARCH</b>.</li>
+                <li>In the tile <b>GSTR-1/IFF</b>, choose <b>PREPARE OFFLINE</b> and upload the file. The portal gives a reference ID.</li>
+                <li>Look again after some minutes. If the status is <b>Processed with Error</b>, open the error report. It names each sale that the portal refused, and why. Have the reviewer open this return again, correct those sales, and upload the new file. The same numbers replace the earlier ones.</li></ol>
+                <p class="muted">An upload is only a draft. Nothing is filed until somebody signs it on the portal.</p></div>
+        }
+    }
+    else
+    {
+        @if (_work?.ToCorrect.Count > 0)
+        {
+            <div class="card read"><h2>@(++n). Correct these in TallyPrime</h2><p>These sales are in TallyPrime with other details than in the approved return. GSTR-1 is made from TallyPrime, so they have to be right there too.</p>
+                <Paged Items="_work.ToCorrect"><Head><th>In TallyPrime</th><th class="n">Value before tax</th><th class="n">Tax</th><th>What to change</th></Head><Row Context="x"><tr><td>@x.Document</td><td class="n">@(x.Sum.Taxable == 0 ? "" : Show.Money(x.Sum.Taxable))</td><td class="n">@(x.Sum.Tax == 0 ? "" : Show.Money(x.Sum.Tax))</td><td class="reason">@x.Remark</td></tr></Row></Paged></div>
+        }
+        @if (_work is { Plan: null }) { <div class="card read"><h2>@(++n). Nothing to import</h2><p>TallyPrime has every sale of this return already.</p></div> }
+        @if (_workProblem.Length > 0) { <div class="card read"><h2>@(++n). Put the missing sales into TallyPrime</h2><p>@_workProblem</p></div> }
+        @if (_work?.Plan is { } p)
+        {
+            <div class="card read"><h2>@(++n). Put the missing sales into TallyPrime</h2>
+                @if (p.Docs.Count > 0) { <p><b>@p.Docs.Count.ToString("N0") sale@(p.Docs.Count == 1 ? " is" : "s are") not in TallyPrime yet:</b> value @Show.Money(p.Sum.Taxable), tax @Show.Money(p.Sum.Tax). The file has only @(p.Docs.Count == 1 ? "this one" : "these"), so nothing is entered twice.</p> }
+                @if (p.Docs.Count > 0 && p.Needs.Count > 0)
+                {
+                    <details open="@(!p.Ready)"><summary>Accounts in TallyPrime @(p.Ready ? "(chosen)" : "(choose them once)")</summary>
+                        <p class="muted">The names come from the client's Tally export@(_work.Source is { } src ? $" of {Show.Date(DateOnly.FromDateTime(Clock.Local(src.UploadedAt)))}" : ""). A wrong account puts the sale in the wrong place, so check each one.</p>
+                        <div class="scroll"><table><thead><tr><th>For</th><th>Name in TallyPrime</th><th></th></tr></thead><tbody>@foreach (var x in p.Needs) { <tr><td>@x.Label</td><td>@Names(p, x)</td><td>@if (Value(x).Length == 0) { <span class="tag amber">open</span> } else if (Value(x) == x.Chosen) { <span class="tag green">saved</span> }</td></tr> }</tbody></table></div>
+                        @if (Me.CanWork) { <div class="bar">@if (p.Needs.Any(x => Value(x).Length == 0 && x.Suggested.Length > 0)) { <button @onclick="() => { foreach (var x in p.Needs.Where(x => Value(x).Length == 0)) _names[x.Key] = x.Suggested; }">Fill in the names that fit</button> }<button class="main" disabled="@(Busy || p.Needs.All(x => Value(x) == x.Chosen || Value(x).Length == 0))" @onclick="SaveNames">Save the accounts</button></div> }</details>
+                }
+                @if (p.NewBuyers.Count > 0 && p.Docs.Count > 0) { <details><summary>@p.NewBuyers.Count new buyer@(p.NewBuyers.Count == 1 ? "" : "s")</summary><p class="muted">TallyPrime has no account for them, so a file with new accounts comes first. Check that none of them is there under another name.</p><Paged Items="p.NewBuyers"><Head><th>New account</th><th>GSTIN</th></Head><Row Context="b"><tr><td>@b.Account</td><td class="mono">@b.Gstin</td></tr></Row></Paged></details> }
+                @if (p.Notes.Count > 0 && p.Docs.Count > 0) { <div class="alert warn"><b>Before you import</b><ul>@foreach (var x in p.Notes) { <li>@x</li> }</ul></div> }
+                @if (p.Docs.Count > 0 && p.Ready)
+                {
+                    @if (_problem.Length > 0) { <div class="alert bad">@_problem</div> }
+                    else { @foreach (var f in _files) { <p><Icon Name="file" Size="16" /> <span class="mono">@f.Name</span> <span class="muted">@Show.Size(f.Size)</span></p> } <a class="button main" href="@Download" download><Icon Name="down" Size="18" /> Download @(_files.Count > 1 ? $"the {_files.Count} files" : "the file")</a> }
+                    <ol class="do"><li>Try it first in a copy of the company, until you know that it works with this client's TallyPrime.</li>
+                        @if (_files.Count > 1) { <li>Unpack the zip. In TallyPrime, open the client's company and press <b>Alt+O</b> (Import) &gt; <b>Masters</b>. Choose the file with <b>New_Buyers</b> in its name. If an account is there already, choose <b>Ignore duplicates</b>.</li> }
+                        <li>Press <b>Alt+O</b> &gt; <b>Transactions</b> and choose the file with <b>Sales</b> in its name. Take the backup that TallyPrime offers.</li>
+                        <li>Open the <b>Day Book</b> and compare some entries with the invoices.</li>
+                        <li>Open <b>GSTR-1</b> in TallyPrime. <b>Uncertain Transactions</b> must be 0. If not, open them: TallyPrime says what is missing.</li></ol>
+                }
+                @if (p.ByHand.Count > 0) { <h3 style="margin-top:1rem">Enter these by hand</h3><p class="muted">The app does not write all the details that TallyPrime needs for them.</p><Paged Items="p.ByHand"><Head><th>Document</th><th class="n">Value before tax</th><th class="n">Tax</th><th>Why</th></Head><Row Context="x"><tr><td>@x.Document</td><td class="n">@Show.Money(x.Sum.Taxable)</td><td class="n">@Show.Money(x.Sum.Tax)</td><td class="reason">@x.Why</td></tr></Row></Paged> }</div>
+        }
+    }
+    <div class="card read"><h2>@(++n). Compare, then file</h2>
+        <p>@(portal ? "On the portal, open PREPARE ONLINE in the same tile and choose GENERATE SUMMARY at the bottom, then PROCEED TO FILE/SUMMARY." : $"Compare GSTR-1 in TallyPrime with these totals. Then send it to the portal from TallyPrime, or export it and upload it there, and look at the summary on the portal.") The totals must be these:</p>
+        <div class="scroll"><table><thead><tr><th>Table</th><th></th><th class="n">Entries</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></tr></thead><tbody>@foreach (var t in d.Totals) { <tr><td>@Gstr1.Number(t.Table)</td><td>@Gstr1.Name(t.Table)</td><td class="n">@t.Count.ToString("N0")</td><td class="n">@Show.Money(t.Sum.Taxable)</td><td class="n">@Show.Money(t.Sum.Igst)</td><td class="n">@Show.Money(t.Sum.Cgst)</td><td class="n">@Show.Money(t.Sum.Sgst)</td><td class="n">@Show.Money(t.Sum.Cess)</td></tr> }</tbody>
+            <tfoot><tr><td></td><td colspan="3">Total liability <span class="muted">(without reverse charge)</span></td><td class="n">@Show.Money(pay.Igst)</td><td class="n">@Show.Money(pay.Cgst)</td><td class="n">@Show.Money(pay.Sgst)</td><td class="n">@Show.Money(pay.Cess)</td></tr></tfoot></table></div>
+        <p class="muted">If they agree, choose <b>FILE STATEMENT</b> and sign with <b>EVC</b> (the OTP) or <b>DSC</b>. The portal then shows the ARN. Nothing can be changed there after filing, except with GSTR-1A or an amendment.</p></div>
+    <div class="card read"><h2>@(++n). Record the filing</h2><p class="muted">The app compares the portal's tax with the approval, and marks these sales as reported, so that no later return has them again.</p>
+        <RecordFiling ClientId="C.Id" Return="R.Return" Month="R.Month" Filed="V.Filed" Due="pay" OnSaved="Saved" /></div>
+@code {
+    private IReadOnlyList<(string Name, long Size)> _files = []; private string _problem = "", _workProblem = ""; private TallyWork? _work; private Dictionary<string, string> _names = [];
+    private string Download => $"/download/return/{W.Id}/{R.Return}/{R.Month:yyyy-MM-dd}";
+    private static string Year(DateOnly m) { var y = m.Month >= 4 ? m.Year : m.Year - 1; return $"{y}-{(y + 1) % 100:00}"; }
+
+    protected override async Task LoadAsync()
+    {
+        (_files, _problem, _work, _workProblem) = ([], "", null, ""); _names.Clear();
+        if (R.Stage != Stage.Reviewed) return;
+        if (V.Sent!.Route == FilingRoute.TallyPrime) try { _work = await Tally.WorkAsync(R.Id); } catch (UserException e) { _workProblem = e.Message; }
+        if (C.FilingRoute == FilingRoute.GstPortal || _work?.Plan is { Ready: true, Docs.Count: > 0 }) (_files, _problem) = await Files.PreviewAsync(W.Id, R.Return, R.Month);
+    }
+    private string Value(TallyNeed n) => _names.GetValueOrDefault(n.Key) ?? n.Chosen;
+    // A company can have thousands of accounts. Then it is a field that finds names while typing.
+    private RenderFragment Names(TallyPlan p, TallyNeed n) => @<text>@{ var all = p.Names(n.List); var now = Value(n); }
+        @if (!Me.CanWork) { @now }
+        else if (all.Count <= 300) { <select value="@now" @onchange='e => _names[n.Key] = $"{e.Value}"' aria-label="@n.Label"><option value="">Choose</option>@foreach (var x in all) { <option value="@x">@x</option> }</select> }
+        else { <input list="@($"l{n.Key.GetHashCode()}")" value="@now" @oninput='e => _names[n.Key] = $"{e.Value}"' aria-label="@n.Label" size="34" placeholder="Type a part of the name" /> <datalist id="@($"l{n.Key.GetHashCode()}")">@foreach (var x in all.Where(x => now.Length == 0 || x.Contains(now, StringComparison.OrdinalIgnoreCase)).Take(50)) { <option value="@x"></option> }</datalist> }
+        @if (now.Length == 0 && n.Suggested.Length > 0) { <div class="muted">Fits: @n.Suggested</div> }</text>;
+    private Task SaveNames() => Act(() => Tally.SaveNamesAsync(R.Id, _names, Me), "Accounts saved for this client.");
+    private async Task Saved(string done) { await Changed.InvokeAsync(); Done = done; }
+}

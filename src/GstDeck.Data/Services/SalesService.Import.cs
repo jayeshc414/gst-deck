@@ -182,9 +182,13 @@ public sealed partial class SalesService
 
     /// <summary>Saves an answer for the client and works out its open returns again.</summary>
     /// <param name="subject">The unit, item, account or place, as the finding names it.</param>
-    public async Task AnswerAsync(int returnId, SalesAnswerKind kind, string subject, string value, Actor who)
+    public Task AnswerAsync(int returnId, SalesAnswerKind kind, string subject, string value, Actor who) => AnswerAsync(returnId, kind, [subject], value, who);
+
+    /// <summary>The same answer for several units, items, accounts or places.</summary>
+    public async Task AnswerAsync(int returnId, SalesAnswerKind kind, IReadOnlyCollection<string> subjects, string value, Actor who)
     {
         who.Need(who.CanWork, "answer questions");
+        if (subjects.Count == 0) throw new UserException("Choose at least one row.");
         int clientId;
         await using (var db = await dbf.CreateDbContextAsync())
         {
@@ -192,14 +196,17 @@ public sealed partial class SalesService
             var book = await rules.GetAsync(); value = CleanAnswer(kind, value, book, r.Month, book.HsnDigits(r.Month, r.Workspace.Client.LargeTurnover));
             clientId = r.Workspace.ClientId;
             using var _ = await locks.TakeAsync(clientId);
-            var all = await db.SalesAnswers.Where(a => a.ClientId == clientId && a.Kind == kind).ToListAsync(); var a1 = all.FirstOrDefault(a => a.Text.Equals(subject, StringComparison.OrdinalIgnoreCase));
-            var was = a1 is null ? "" : $" (was {SayAnswer(kind, a1.Value)})";
-            if (a1 is null) db.SalesAnswers.Add(a1 = new SalesAnswerRow { ClientId = clientId, Kind = kind, Text = subject });
-            (a1.Value, a1.DecidedBy, a1.DecidedAt) = (value, who.Name, Clock.Now);
-            db.Log(who, "Answer saved for the client", $"{subject.TrimEnd('|')}: {SayAnswer(kind, value)}{was}", clientId, r.WorkspaceId);
+            var all = (await db.SalesAnswers.Where(a => a.ClientId == clientId && a.Kind == kind).ToListAsync()).GroupBy(a => a.Text, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            foreach (var subject in subjects.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var was = all.TryGetValue(subject, out var a) ? $" (was {SayAnswer(kind, a.Value)})" : "";
+                if (a is null) db.SalesAnswers.Add(a = new SalesAnswerRow { ClientId = clientId, Kind = kind, Text = subject });
+                (a.Value, a.DecidedBy, a.DecidedAt) = (value, who.Name, Clock.Now);
+                db.Log(who, "Answer saved for the client", $"{Subject(subject)}: {SayAnswer(kind, value)}{was}", clientId, r.WorkspaceId);
+            }
             await db.SaveChangesAsync();
         }
-        await AgainAsync(clientId, kind, subject, who);
+        await AgainAsync(clientId, kind, subjects, who);
     }
 
     public async Task RemoveAnswerAsync(int answerId, Actor who)
@@ -209,12 +216,14 @@ public sealed partial class SalesService
         await using (var db = await dbf.CreateDbContextAsync())
         {
             a = await db.SalesAnswers.FindAsync(answerId) ?? throw new UserException("This answer is no longer there.");
-            db.SalesAnswers.Remove(a); db.Log(who, "Saved answer removed", $"{a.Text.TrimEnd('|')}: {SayAnswer(a.Kind, a.Value)}", a.ClientId);
+            db.SalesAnswers.Remove(a); db.Log(who, "Saved answer removed", $"{Subject(a.Text)}: {SayAnswer(a.Kind, a.Value)}", a.ClientId);
             await db.SaveChangesAsync();
         }
-        await AgainAsync(a.ClientId, a.Kind, a.Text, who);
+        await AgainAsync(a.ClientId, a.Kind, [a.Text], who);
     }
 
+    /// <summary>What an answer is about, in words. An HSN code is kept by the item and the code that the file gave.</summary>
+    public static string Subject(string text) => text.Split('|') is [var item, { Length: > 0 } code] ? $"{item} (file: {code})" : text.TrimEnd('|');
     /// <summary>An answer in words.</summary>
     public static string SayAnswer(SalesAnswerKind kind, string value) => kind switch
     {
@@ -222,22 +231,14 @@ public sealed partial class SalesService
     };
 
     /// <summary>Works out the open returns of a client again after an answer. What is income decides what is read from Tally, so then the file is read again.</summary>
-    private async Task AgainAsync(int clientId, SalesAnswerKind kind, string subject, Actor who)
+    private async Task AgainAsync(int clientId, SalesAnswerKind kind, IReadOnlyCollection<string> subjects, Actor who)
     {
         List<int> open; var reread = new HashSet<int>();
         await using (var db = await dbf.CreateDbContextAsync())
         {
             open = await db.SalesReturns.Where(r => r.Workspace.ClientId == clientId && r.Stage == Stage.Working).Select(r => r.WorkspaceId).Distinct().ToListAsync();
-            if (kind == SalesAnswerKind.Income) foreach (var b in await db.Batches.AsNoTracking().Where(b => open.Contains(b.WorkspaceId) && b.IsCurrent && (b.Kind == FileKind.SalesTally || b.Kind == FileKind.BooksTally)).ToListAsync()) if (SalesDetail.Of(b).Tally?.Income.Any(i => i.Name.Equals(subject, StringComparison.OrdinalIgnoreCase)) == true) reread.Add(b.WorkspaceId);
+            if (kind == SalesAnswerKind.Income) foreach (var b in await db.Batches.AsNoTracking().Where(b => open.Contains(b.WorkspaceId) && b.IsCurrent && (b.Kind == FileKind.SalesTally || b.Kind == FileKind.BooksTally)).ToListAsync()) if (SalesDetail.Of(b).Tally?.Income.Any(i => subjects.Contains(i.Name, StringComparer.OrdinalIgnoreCase)) == true) reread.Add(b.WorkspaceId);
         }
-        foreach (var id in open)
-        {
-            if (reread.Contains(id)) { await RereadAsync(id, who); continue; }
-            await using var db = await dbf.CreateDbContextAsync();
-            using var _ = await locks.TakeAsync(clientId);
-            await using var tx = await db.Database.BeginTransactionAsync();
-            await RunOpenAsync(db, id, who);
-            await tx.CommitAsync();
-        }
+        foreach (var id in open) await (reread.Contains(id) ? RereadAsync(id, who) : RunAgainAsync(clientId, id, who));
     }
 }

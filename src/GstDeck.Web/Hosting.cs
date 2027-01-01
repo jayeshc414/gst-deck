@@ -92,6 +92,11 @@ public static class Endpoints
             var (name, bytes) = await ex.CreateAsync(id, AppClaims.Actor(c.User));
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
         });
+        app.MapGet("/download/sales/{id:int}", async (int id, HttpContext c, ExportService ex) =>
+        {
+            try { var (name, bytes) = await ex.CreateSalesAsync(id, AppClaims.Actor(c.User), c.RequestAborted); return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name); }
+            catch (UserException e) { return Results.Text(e.Message, statusCode: 400); }
+        });
         // A return file by the client's filing route. A person uploads or imports it; the app sends nothing.
         app.MapGet("/download/return/{id:int}/{ret}/{month}", async (int id, ReturnType ret, DateOnly month, string? kind, HttpContext c, ReturnFiles files) =>
         {

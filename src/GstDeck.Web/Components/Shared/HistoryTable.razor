@@ -1,3 +1,3 @@
-<Paged Items="Items"><Head><th>When</th><th>Who</th>@if (Clients is not null) { <th>Client</th> }<th>What</th><th>Details</th></Head>
+<Paged Items="Items"><Head><th>When</th><th>Who</th>@if (Clients is not null) { <th>Client</th> }<th class="what">What</th><th>Details</th></Head>
     <Row Context="a"><tr><td class="nw">@Clock.Show(a.At)</td><td class="nw">@a.UserName</td>@if (Clients is not null) { <td>@Clients.FirstOrDefault(c => c.Id == a.ClientId)?.Name</td> }<td>@a.Action</td><td>@a.Details</td></tr></Row></Paged>
 @code { [Parameter] public List<AuditEntry> Items { get; set; } = []; [Parameter] public List<Client>? Clients { get; set; } }

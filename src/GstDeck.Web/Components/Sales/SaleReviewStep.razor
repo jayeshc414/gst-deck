@@ -1,0 +1,53 @@
+@inherits SaleBase
+<Message Error="@Error" Done="@Done" />
+<div class="two"><div>
+    @if (!V.Locked)
+    {
+        <div class="card"><h2>Ready to send for review?</h2><ul class="steps">
+            @foreach (var s in S.Stops) { <li><span class="dot" style="background:var(--bad-b);color:var(--bad)">!</span><div><b>Must be done first</b>@s</div></li> }
+            @foreach (var s in S.Warnings) { <li><span class="dot warn">?</span><div><b>Please check</b>@s</div></li> }
+            @if (S.Stops.Count == 0) { <li><span class="dot ok"><Icon Name="check" Size="15" /></span><div><b>Nothing stands in the way</b><span class="muted">The sales are complete, and the control totals agree. It can go to a reviewer.</span></div></li> }</ul>
+            @if (Me.CanWork) { <ConfirmButton Class="main" Text="Send for review" Question="Send it? Nobody can change it until it is approved or sent back." Disabled="@(Busy || S.Stops.Count > 0)" OnYes='() => Act(() => Svc.SubmitAsync(R.Id, Me), "Sent for review.")' /> }</div>
+    }
+    else
+    {
+        var bare = _ask.Count(f => f.ReviewerRemark.Length == 0); var review = R.Stage == Stage.InReview;
+        <div class="card"><h2>@(review ? "Reviewer's check" : "Approved")</h2>
+            @if (review) { <p>@(_ask.Count == 0 ? "No question is still open." : $"{_ask.Count} {(_ask.Count == 1 ? "question is" : "questions are")} still open or being followed up. Write a remark on {(_ask.Count == 1 ? "it" : "each")} before you approve.") What staff decided is under <a href="@Url("check")">Check</a>, and each sale is under <a href="@Url("summary")">GSTR-1 tables</a>.</p> }
+            @if (S.Warnings.Count > 0) { <div class="alert warn"><ul>@foreach (var s in S.Warnings) { <li>@s</li> }</ul></div> }
+            @if (_ask.Count > 0)
+            {
+                @if (review && Me.CanReview) { <div class="bar"><button class="small" @onclick="() => { if (_sel.Count > 0) _sel.Clear(); else _sel = _ask.Where(f => f.ReviewerRemark.Length == 0).Select(f => f.Id).ToHashSet(); }">@(_sel.Count > 0 ? "Clear ticks" : "Tick all without a remark")</button><label class="grow">Remark for the ticked rows<input @bind="_remark" /></label><button class="main" disabled="@(Busy || _sel.Count == 0)" @onclick="Remark">Save remark</button></div> }
+                <Paged Items="_ask"><Head><th></th><th>Question</th><th class="n">Amount</th><th>Staff say</th><th>Reviewer</th></Head>
+                    <Row Context="f"><tr class="@(_sel.Contains(f.Id) ? "on" : "")"><td>@if (review && Me.CanReview) { <input type="checkbox" checked="@_sel.Contains(f.Id)" @onchange="() => { if (!_sel.Remove(f.Id)) _sel.Add(f.Id); }" aria-label="@($"Tick {f.DocNo}")" /> }</td><td class="reason"><b>@f.Title</b><div>@($"{f.Party}, {f.DocNo}".Trim(',', ' '))</div><div class="muted">@f.Reason</div></td><td class="n">@(f.Amount == 0 ? "" : Show.Money(f.Amount))</td><td class="say">@SalesService.Label(f.Decision)<div class="muted">@f.Remark</div></td><td class="say">@if (f.ReviewerRemark.Length > 0) { @f.ReviewerRemark } else { <span class="tag amber">Needed</span> }</td></tr></Row></Paged>
+            }
+            @if (review && Me.CanReview) { <div class="bar"><label class="grow">Note with the approval (optional)<input @bind="_note" /></label><ConfirmButton Class="main" Text="Approve" Question="Approve and lock this return?" Disabled="@(Busy || bare > 0)" OnYes='() => Act(() => Svc.ApproveAsync(R.Id, _note, Me), "Approved.")' /></div> @if (bare > 0) { <p class="muted">@bare still @(bare == 1 ? "needs" : "need") a remark, so it cannot be approved yet.</p> } }
+            @if (review && !Me.CanReview) { <p class="muted"><Icon Name="lock" Size="16" /> Only a reviewer can approve or send it back.</p> }
+            @if (!review) { <p>@(R.ReviewNote.Length > 0 ? $"Note: {R.ReviewNote}" : "It is locked. The files are made from exactly these numbers.")</p><a class="button" href="@Url("file")">Go to the files <Icon Name="arrow" Size="16" /></a> }</div>
+        @if (Me.CanReview && V.Filed is null) { <div class="card"><h2>@(review ? "Send it back" : "Open it again")</h2><p class="muted">Staff can then change it, and it must be reviewed again.</p><div class="bar"><label class="grow">Reason<input @bind="_back" placeholder="What needs to change?" /></label><button disabled="@Busy" @onclick='() => Act(async () => { await Svc.SendBackAsync(R.Id, _back, Me); _back = ""; }, "Sent back to staff.")'>@(review ? "Send back" : "Open again")</button></div></div> }
+    }
+    @if (_out.Count > 0)
+    {
+        <h2>Left out of the return</h2><Paged Items="_out"><Head><th>Document</th><th class="n">Value before tax</th><th class="n">Tax</th><th>Reason</th><th>By</th></Head><Row Context="o"><tr><td>@o.Document</td><td class="n">@Show.Money(o.Sum.Taxable)</td><td class="n">@Show.Money(o.Sum.Tax)</td><td class="reason">@o.Remark</td><td>@o.By</td></tr></Row></Paged>
+    }
+</div>
+<div><div class="card"><h2>In short</h2>
+        @{ var (all, pay) = (S.Data.Total, S.Data.ToPay); }
+        <table><tbody><tr><td>Value of all sales</td><td class="n">@Show.Money(all.Taxable)</td></tr>@foreach (var (name, _, x) in SalesCompare.Heads(pay, pay).Skip(1).Where(x => x.Mine != 0 || x.Name != "Cess")) { <tr><td>@name</td><td class="n">@Show.Money(x)</td></tr> }</tbody><tfoot><tr><td>Tax on these sales</td><td class="n">@Show.Money(pay.Tax)</td></tr></tfoot></table>
+        <ul class="steps" style="margin-top:.6rem">
+            @foreach (var c in S.Compared) { <li><div><b>@c.Source</b><span class="muted">@(c.Difference.Within(1) ? "The totals agree." : $"Difference in value {Show.Money(c.Difference.Taxable)}, in tax {Show.Money(c.Difference.Tax)}.") <a href="@Url("compare")">See it</a></span></div></li> }
+            @if (V.Fixes.Count > 0) { <li><div><b>@V.Fixes.Count correction@(V.Fixes.Count == 1 ? "" : "s") by staff</b><span class="muted">Each with its reason. <a href="@Url("check")&kind=%23fixes">See them</a></span></div></li> }
+            @if (S.Data.Docs.Count(x => x.OnPortal) is > 0 and var there) { <li><div><b>@there from e-invoices</b><span class="muted">The portal has @(there == 1 ? "it" : "them") already, with the same details.</span></div></li> }</ul></div>
+    <div class="card"><h2>Excel workbook</h2><p>The whole working in one file:</p><ul class="muted"><li>Summary by table</li><li>Every sale with its table and reason</li><li>Corrections, and what was left out</li><li>Questions, answers and remarks</li><li>HSN list and documents issued</li><li>Comparison and control totals</li></ul>
+        <a class="button main" href="/download/sales/@R.Id" download><Icon Name="down" Size="18" /> Download Excel</a>@if (R.Stage != Stage.Reviewed) { <p class="muted" style="margin-top:.6rem">This return is not approved yet, and the file says so.</p> }</div></div></div>
+@code {
+    private List<SalesFindingRow> _ask = []; private List<OutDoc> _out = []; private HashSet<long> _sel = []; private string _remark = "", _note = "", _back = "";
+    protected override Task LoadAsync()
+    {
+        _ask = S.Findings.Where(f => f.IsOpen && !f.IsStop).ToList(); _sel.Clear();
+        var why = V.Fixes.Where(f => f.Field == SalesFixField.LeaveOut).ToLookup(f => f.DocKey);
+        _out = V.Sent?.LeftOut ?? V.Work.LeftOut.Select(d => { var f = why[d.First.SourceKey].FirstOrDefault(); return new OutDoc(SalesService.Words(d.First), d.Sum, f?.Remark ?? "", f?.By ?? ""); }).ToList();
+        return Task.CompletedTask;
+    }
+    private Task Remark() => Act(async () => { await Svc.ReviewerRemarkAsync(R.Id, [.. _sel], _remark, Me); _remark = ""; }, "Remark saved.");
+}

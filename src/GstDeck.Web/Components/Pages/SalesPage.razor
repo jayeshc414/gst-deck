@@ -1,0 +1,132 @@
+@page "/sales/{Id:int}"
+@page "/sales/{Id:int}/{Tab}"
+@inherits PageBase
+@inject WorkService Works
+@inject SalesService Svc
+@inject RuleService Rules
+@inject NavigationManager Nav
+<PageTitle>@(_w is null ? "Sales" : $"Sales of {_w.Client.Name}, {_w.Period.Label}") - GST Deck</PageTitle>
+@if (_w is null || _s is null) { <Message Error="@Error" /> <p>@(_missing ? "This period does not exist." : "Loading…")</p> return; }
+@{ var v = _s.View; var r = v.Return; var c = _w.Client; }
+<PageHead Title="@c.Name">
+    <Sub><span class="mono">@c.Gstin</span> &nbsp; <b>@r.Label</b> &nbsp; <span class="tag @(v.Filed is null ? Show.StageColour(r.Stage) : "green")">@(v.Filed is null ? Show.Stage(r.Stage) : "Filed")</span> &nbsp; due <b class="@(v.Filed is null && _due < Clock.Today && !r.IsIff ? "late" : "")">@Show.Date(_due)</b> &nbsp; filing route <b>@ReturnFiles.Name(c.FilingRoute)</b>@(c.AssignedTo is { } a ? $", handled by {a.DisplayName}" : "")</Sub>
+    <ChildContent><button @onclick="() => Go(-1)" disabled="@Busy">◀ @_w.Period.Previous.Label</button><button @onclick="() => Go(1)" disabled="@(Busy || _w.Period.Next.Start > Clock.Today)">@_w.Period.Next.Label ▶</button></ChildContent>
+</PageHead>
+<WorkSwitch Id="Id" Sales="true" />
+<Message Error="@Error" Done="@Done" />
+@if (_w.Period.Months > 1 || _returns.Count > 1)
+{
+    <div class="tiles" aria-label="Returns of this quarter">
+        @foreach (var x in _slots)
+        {
+            @if (x.Return is { } there) { <a class="tile @(there.Id == r.Id ? "on" : "")" href="@Show.SalesUrl(Id, there.Id)" aria-current="@(there.Id == r.Id ? "true" : null)"><span class="label">@there.Label</span><span class="tag @(_filed.Contains(there.Id) ? "green" : Show.StageColour(there.Stage))">@(_filed.Contains(there.Id) ? "Filed" : Show.Stage(there.Stage))</span><span>@(there.IsIff ? "Sales to registered buyers" : "All sales of the quarter that are not reported yet")</span><span>Due @Show.Date(x.Due)</span></a> }
+            else { <div class="tile"><span class="label">IFF for @Show.Month(x.Month)</span><span>Optional: gives registered buyers their credit before the quarter ends. Due @Show.Date(x.Due)</span>@if (Me.CanWork) { <button class="small" style="margin-top:.4rem" disabled="@Busy" @onclick="() => Start(x.Month)">Start it</button> }</div> }
+        }
+    </div>
+}
+<nav class="rail" aria-label="Steps for this return">
+    @foreach (var s in _steps) { <a href="@Show.SalesUrl(Id, r.Id, s.Tab)" class="@(s.Tab == Now ? "on" : "")" aria-current="@(s.Tab == Now ? "step" : null)"><span class="dot @s.Mark">@if (s.Mark == "ok") { <Icon Name="check" Size="15" /> } else { @s.No }</span><span>@s.Name<span class="muted">@s.Say</span></span></a> }
+</nav>
+@if (r.Stage == Stage.InReview) { <div class="alert info"><b>With the reviewer.</b> @r.SubmittedBy sent it on @Clock.Show(r.SubmittedAt). Nothing can be changed until it is approved or sent back.</div> }
+@if (r.Stage == Stage.Reviewed && Now != "file") { <div class="alert good"><b>@(v.Filed is null ? "Approved and locked." : "Approved and filed.")</b> @r.ReviewedBy approved it on @Clock.Show(r.ReviewedAt).@(v.Filed is null ? " Get the file and the filing steps under " : " The filing is under ")<a href="@Show.SalesUrl(Id, r.Id, "file")">File</a>.</div> }
+@if (r.Stage != Stage.Reviewed && v.Filed is { } early) { <div class="alert warn"><b>This return is recorded as filed</b> on @Show.Date(early.FiledOn), but the sales were not approved here at that time. So the app could not compare them, and does not mark them as reported.</div> }
+@if (r.Stage == Stage.Working && r.ReviewNote.Length > 0) { <div class="alert warn"><b>The reviewer sent this back:</b> @r.ReviewNote</div> }
+@switch (Now)
+{
+    case "import": <SaleImportStep S="_s" Changed="Load" @key="@($"i{r.Id}")" /> break;
+    case "check": <SaleCheckStep S="_s" Changed="Load" Kind="@Kind" @key="@($"c{r.Id}")" /> break;
+    case "compare": <SaleCompareStep S="_s" Changed="Load" @key="@($"o{r.Id}")" /> break;
+    case "summary": <SaleSummaryStep S="_s" Changed="Load" @key="@($"s{r.Id}")" /> break;
+    case "review": <SaleReviewStep S="_s" Changed="Load" @key="@($"r{r.Id}")" /> break;
+    case "file": <SaleFileStep S="_s" Changed="Load" @key="@($"f{r.Id}")" /> break;
+    default:
+        <div class="two"><div>
+            <div class="card next"><small>@(v.Filed is not null && r.Stage == Stage.Reviewed ? "Done" : "Do this next")</small><h2>@_next.Title</h2><p>@_next.Why</p>@if (_next.Tab.Length > 0) { <a class="button" href="@(Show.SalesUrl(Id, r.Id, _next.Tab) + (_next.Kind.Length > 0 ? "&kind=" + _next.Kind : ""))">@_next.Button <Icon Name="arrow" Size="18" /></a> }</div>
+            @if (_s.Data.Totals.Count > 0)
+            {
+                var all = _s.Data.Total; var pay = _s.Data.ToPay;
+                <div class="card"><h2>What the return says @(r.Stage >= Stage.InReview ? "" : "so far")</h2>
+                    <div class="scroll"><table><thead><tr><th>Table</th><th></th><th class="n">Entries</th><th class="n">Value before tax</th><th class="n">Tax</th></tr></thead><tbody>@foreach (var t in _s.Data.Totals) { <tr><td>@Gstr1.Number(t.Table)</td><td>@Gstr1.Name(t.Table)</td><td class="n">@t.Count.ToString("N0")</td><td class="n">@Show.Money(t.Sum.Taxable)</td><td class="n">@Show.Money(t.Sum.Tax)</td></tr> }</tbody>
+                        <tfoot><tr><td></td><td>All sales</td><td></td><td class="n">@Show.Money(all.Taxable)</td><td class="n">@Show.Money(all.Tax)</td></tr>@if (pay.Tax != all.Tax) { <tr><td></td><td colspan="3">Tax that the client owes, without reverse charge</td><td class="n">@Show.Money(pay.Tax)</td></tr> }</tfoot></table></div>
+                    <p><a href="@Show.SalesUrl(Id, r.Id, "summary")">See every table</a></p></div>
+            }
+        </div>
+        <div><div class="card"><h2>This return</h2>
+            <p><b>Sales received from the client</b></p>
+            @if (Me.CanWork && !v.Locked) { <input type="date" value="@($"{r.DataReceivedOn:yyyy-MM-dd}")" @onchange="SetReceived" aria-label="Sales received on" /><span class="hint">Filled in by itself with the first file.</span> } else { <p>@(r.DataReceivedOn is { } on ? Show.Date(on) : "Not noted")</p> }
+            <ul class="steps" style="margin-top:.8rem">
+                <li><div><b>@ReturnFiles.Name(r.Return) is due on @Show.Date(_due)</b><span class="muted">@(v.Filed is { } f ? $"Filed on {Show.Date(f.FiledOn)}." : _due < Clock.Today ? "This date has passed." : $"{_due.DayNumber - Clock.Today.DayNumber} days left.") @(r.IsIff ? "It is optional." : "GSTR-3B can only be filed after it.")</span></div></li>
+                <li><div><b>Prepared for @(c.FilingRoute == FilingRoute.TallyPrime ? "TallyPrime" : "the GST portal")</b><span class="muted">@(c.FilingRoute == FilingRoute.TallyPrime ? "GSTR-1 is made in TallyPrime. The app gives you the sales that are missing there." : "The app makes the file that a person uploads to the portal.") @if (Me.CanWork) { <a href="/clients/@c.Id">Change</a> }</span></div></li></ul>
+            <p><a href="/work/@Id/files">Files and history of this @(_w.Period.Months == 1 ? "month" : "quarter")</a></p>
+            @if (r.IsIff && Me.CanWork && !v.Locked) { <ConfirmButton Class="small" Text="Drop this monthly file" Question="Drop it? Its sales then go in the quarter's GSTR-1." Disabled="Busy" OnYes="Drop" /> }</div>
+            @if (r.IsIff) { <Explain Title="What is the IFF?" Open="true"><p>A client who files every quarter can report the sales to registered buyers each month. The buyers then get their credit earlier. What is filed here is not repeated in the quarter's GSTR-1.</p></Explain> }</div></div>
+        break;
+}
+@code {
+    [Parameter] public int Id { get; set; } [Parameter] public string? Tab { get; set; }
+    /// <summary>The return to show. Without it, the first that is not approved yet.</summary>
+    [SupplyParameterFromQuery(Name = "r")] private int? Chosen { get; set; }
+    /// <summary>A kind of question to open first.</summary>
+    [SupplyParameterFromQuery(Name = "kind")] private string? Kind { get; set; }
+    private sealed record Step(string Tab, string No, string Name, string Say, string Mark);
+    private sealed record Next(string Title, string Why, string Button, string Tab, string Kind = "");
+    private Workspace? _w; private SalesState? _s; private List<SalesReturn> _returns = []; private HashSet<int> _filed = []; private List<(DateOnly Month, DateOnly Due, SalesReturn? Return)> _slots = []; private bool _missing; private List<Step> _steps = []; private Next _next = new("", "", "", ""); private DateOnly _due; private (int, int?) _loaded;
+    private string Now => Tab?.ToLowerInvariant() ?? "";
+
+    protected override Task LoadAsync() => Run(Load);
+    protected override async Task OnParametersSetAsync() { if (_loaded != default && _loaded != (Id, Chosen)) await Run(Load); }
+    private Task Go(int n) => Run(async () => Nav.NavigateTo($"/sales/{await Works.OpenAsync(_w!.ClientId, n < 0 ? _w.Period.Previous.Start : _w.Period.Next.Start, Me)}{(Now.Length > 0 ? "/" + Now : "")}"));
+    private Task Start(DateOnly month) => Run(async () => Nav.NavigateTo(Show.SalesUrl(Id, await Svc.StartIffAsync(Id, month, Me))));
+    private Task Drop() => Run(async () => { await Svc.DropIffAsync(_s!.View.Return.Id, Me); Nav.NavigateTo($"/sales/{Id}"); });
+    private Task SetReceived(ChangeEventArgs e) => Run(async () => { await Svc.SetReceivedAsync(_s!.View.Return.Id, DateOnly.TryParse($"{e.Value}", CultureInfo.InvariantCulture, out var d) ? d : null, Me); await Load(); }, "Date saved.");
+
+    private async Task Load()
+    {
+        _loaded = (Id, Chosen); var w = await Works.GetAsync(Id); _missing = w is null;
+        if (w is null) { _w = null; return; }
+        _returns = await Svc.ReturnsAsync(Id); _filed = await Svc.FiledAsync(Id);
+        var at = _returns.FirstOrDefault(x => x.Id == Chosen) ?? _returns.FirstOrDefault(x => x.Stage != Stage.Reviewed) ?? _returns[^1];
+        var s = await Svc.StateAsync(at.Id); var book = await Rules.GetAsync();
+        DateOnly Due(ReturnType ret, DateOnly m) => book.DueDate(ret, w.Filer, m, w.Client.StateCode).Date;
+        _due = Due(at.Return, at.Month);
+        var months = Enumerable.Range(0, w.Period.Months).Select(i => w.Period.Start.AddMonths(i)).ToList();
+        _slots = months.SelectMany(m => Board.Returns(w.Filer, m).Where(x => x.Ret is ReturnType.Gstr1 or ReturnType.Iff).Select(x => (m, Due(x.Ret, m), _returns.FirstOrDefault(y => y.Return == x.Ret && y.Month == m)))).ToList();
+        Plan(s);
+        (_w, _s) = (w, s);
+        StateHasChanged();
+    }
+
+    private void Plan(SalesState s)
+    {
+        var (v, r, d) = (s.View, s.View.Return, s.Data); var route = v.Client.FilingRoute; var name = ReturnFiles.Name(r.Return);
+        var sales = v.Batches.Where(b => b.Kind is FileKind.SalesSheet or FileKind.SalesTally).ToList(); var none = v.Months.Where(m => !sales.Any(b => b.Month == m)).ToList();
+        var unclear = sales.Where(b => b.Kind == FileKind.SalesTally).SelectMany(b => SalesDetail.Of(b).Tally?.Unclassified ?? []).Select(l => l.Name).Distinct().Count();
+        var imported = none.Count == 0 || r.NoSalesNote.Length > 0; var nothing = sales.Count == 0 && imported;
+        var stops = s.Findings.Where(f => f.IsStop && f.Code != "LEDGER_HEAD").ToList(); var ask = s.Findings.Where(f => f.NeedsDecision && !f.IsStop).ToList(); var follow = s.Findings.Count(f => f.Decision == Decision.FollowUp);
+        var compare = v.BooksMissing || v.EInvoicesMissing.Count > 0; var documents = v.Work.Docs.Count + v.Work.LeftOut.Count;
+        static string S(int n) => n == 1 ? "" : "s";
+        _next = r.Stage == Stage.Reviewed && v.Filed is { } f ? new($"{name} is filed", $"Filed on {Show.Date(f.FiledOn)} with ARN {f.Arn}. {(r.IsIff ? "The quarter's GSTR-1 does not repeat these sales." : "GSTR-3B can now be filed, when the purchases are approved too.")}", "See the filing", "file")
+            : r.Stage == Stage.Reviewed ? new(d.Totals.Count == 0 && r.IsIff ? "Nothing to file" : $"File {name}", route == FilingRoute.TallyPrime ? "The sales are approved. Bring TallyPrime up to date, compare the totals, file, and record the ARN." : "The sales are approved. Download the file, upload it to the portal, compare the totals, file it, and record the ARN.", "Go to the files", "file")
+            : r.Stage == Stage.InReview ? new("A reviewer needs to check this", "The reviewer writes a remark on every open question, then approves the return or sends it back.", "Open the review", "review")
+            : !imported ? new($"Import the sales{(none.Count < v.Months.Count() ? $" of {string.Join(", ", none.Select(Show.Month))}" : "")}", "Bring in the client's sales from Tally, Excel or CSV. If there were none, say so.", "Import sales", "import")
+            : unclear > 0 ? new($"Say what {unclear} tax account{(unclear == 1 ? " is" : "s are")}", "The names do not show if they hold tax on sales or on purchases. Their tax stays out of the return until you answer.", "Explain the accounts", "import")
+            : stops.Count > 0 ? new($"Correct {stops.Count} problem{S(stops.Count)}", "The portal would refuse the return, or it would be wrong. Each one says what to do.", "See the problems", "check", stops[0].Code)
+            : compare ? new(v.BooksMissing ? "Compare the sales with the books" : "Compare the sales with the e-invoices", v.BooksMissing ? "This finds sales that are missing in the file, or missing in the books." : "The portal has put them in GSTR-1 already. The app needs the list, so that no sale is counted twice.", "Compare", "compare")
+            : ask.Count > 0 ? new($"Answer {ask.Count} question{S(ask.Count)}", "Something looks unusual. Say with a short remark that it is right, or correct it.", "See the questions", "check", ask[0].Code)
+            : v.IssuedMissing ? new("Check the list of documents", v.IssuedOld ? "The numbers changed after somebody checked the list." : "The portal needs the first and last number of each invoice series.", "Go to the list", "summary")
+            : s.Stops.Count > 0 ? new("Something is still missing", s.Stops[0], "See what is missing", "review")
+            : new("Send it for review", $"{(nothing ? "There were no sales." : "Everything is checked.")} {(follow > 0 ? $"{follow} question{(follow == 1 ? " is" : "s are")} still open with the client, and the reviewer writes a remark on {(follow == 1 ? "it" : "each")}." : "A reviewer looks at the numbers and approves them.")}", "Go to review", "review");
+        string M(string tab, bool ok) => ok ? "ok" : _next.Tab == tab ? "now" : "";
+        var differ = s.Findings.Count(x => x.Code.StartsWith("BOOKS_") || x.Code.StartsWith("EINV_"));
+        _steps =
+        [
+            new("", "•", "Overview", "Next step", ""),
+            new("import", "1", "Import", unclear > 0 ? $"{unclear} account{S(unclear)} unclear" : !imported && sales.Count > 0 ? $"{none.Count} month{S(none.Count)} missing" : nothing ? "No sales" : sales.Count > 0 ? $"{documents:N0} document{S(documents)}" : "Not imported", M("import", imported && unclear == 0)),
+            new("check", "2", "Check", stops.Count > 0 ? $"{stops.Count} to correct" : ask.Count > 0 ? $"{ask.Count} to answer" : follow > 0 ? $"{follow} with the client" : !imported ? "Nothing yet" : "All done", M("check", imported && stops.Count + ask.Count == 0)),
+            new("compare", "3", "Compare", compare ? v.BooksMissing ? "Books missing" : "E-invoices missing" : differ > 0 ? $"{differ} difference{S(differ)}" : !imported ? "Nothing yet" : nothing ? "Not needed" : "Done", M("compare", imported && !compare)),
+            new("summary", "4", "GSTR-1 tables", d.Totals.Count == 0 ? imported ? "Nil return" : "Empty" : v.IssuedMissing ? "List of documents" : $"Tax {Show.Money(d.ToPay.Tax)}", M("summary", imported && !v.IssuedMissing && stops.Count == 0)),
+            new("review", "5", "Review", r.Stage >= Stage.InReview ? Show.Stage(r.Stage) : "Not sent", M("review", r.Stage == Stage.Reviewed)),
+            new("file", "6", "File", v.Filed is { } done ? $"Filed {Show.Date(done.FiledOn)}" : r.Stage == Stage.Reviewed ? "Ready" : "After approval", M("file", v.Filed is not null)),
+        ];
+    }
+}

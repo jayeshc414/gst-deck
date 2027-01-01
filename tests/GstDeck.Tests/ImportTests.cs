@@ -42,7 +42,7 @@ public class TallyTests
         Assert.Equal(e.GetProperty("rows").GetInt32(), r.Lines.Count);
         Assert.Equal((e.GetProperty("cgst").GetDecimal(), e.GetProperty("sgst").GetDecimal(), e.GetProperty("igst").GetDecimal()), (r.Lines.Sum(l => l.Cgst), r.Lines.Sum(l => l.Sgst), r.Lines.Sum(l => l.Igst)));
         Assert.Equal(e.GetProperty("monthEndAdjustmentRows").GetInt32(), r.Adjustments.Count);
-        Assert.DoesNotContain(r.Lines, l => l.VoucherNo is "J/4" or "P/111" or "P/120" or "S/1"); // adjustment, cancelled, next month, sale
+        Assert.DoesNotContain(r.Lines, l => l.VoucherNo is "J/4" or "P/111" or "P/120" or "ST/101"); // adjustment, cancelled, next month, sale
         var dn = r.Lines.Single(l => l.VoucherNo == "DN/1"); Assert.Equal((-10000m, -900m, "Debit Note"), (dn.Taxable!.Value, dn.Cgst, dn.VoucherTypeLabel));
         var rev = r.Lines.Single(l => l.VoucherNo == "J/3"); Assert.Null(rev.Taxable); Assert.Equal(Nature.Reversal, rev.Nature);
         Assert.Equal("RCM", r.Lines.Single(l => l.VoucherNo == "J/2").VoucherTypeLabel); Assert.Equal("Import", r.Lines.Single(l => l.VoucherNo == "IP/1").VoucherTypeLabel);

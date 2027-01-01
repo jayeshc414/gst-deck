@@ -1,0 +1,80 @@
+@inherits SaleBase
+@{ var d = S.Data; var (all, pay) = (d.Total, d.ToPay); }
+<Explain Title="How the return is made up">
+    <p>The app puts every sale in one table of <Term Name="GSTR-1" />. Choose a table to see what is in it, and a document to see why it is there.</p>
+    <p>Credit notes, and advances that are set off, are minus. Mistakes in returns that are filed already are corrected on the portal itself, in GSTR-1A or in the tables for amendments (9A, 9C and 10).</p></Explain>
+<Message Error="@Error" Done="@Done" />
+@if (d.Totals.Count == 0) { <div class="card"><Blank Icon="file" Title="Nothing to report"><p>@(R.NoSalesNote.Length > 0 ? R.IsIff ? "No sales, so there is no monthly file to send." : "No sales. A Nil GSTR-1 has to be filed." : R.IsIff && V.Work.Docs.Count > 0 ? "None of these sales belongs in the monthly file. They go in the quarter's GSTR-1." : "Import the sales first. The tables fill by themselves.")</p></Blank></div> }
+else
+{
+    <div class="tiles">
+        <div class="tile"><b class="money">@Show.Money(all.Taxable)</b><span class="label">Value of all sales</span><span>before tax</span></div>
+        @foreach (var (name, _, x) in SalesCompare.Heads(pay, pay).Skip(1).Where(x => x.Mine != 0 || x.Name != "Cess")) { <div class="tile"><b class="money">@Show.Money(x)</b><span class="label">@name</span></div> }
+        <div class="tile"><b class="money">@Show.Money(pay.Tax)</b><span class="label">Tax on these sales</span><span>before input tax credit</span></div></div>
+    <div class="scroll"><table><thead><tr><th>Table</th><th>What is in it</th><th class="n">Entries</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></tr></thead><tbody>
+        @foreach (var t in d.Totals)
+        {
+            var on = _open == t.Table;
+            <tr class="pick-row @(on ? "on" : "")" @onclick="() => { _open = on ? null : t.Table; _doc = null; }"><td><button class="link nw" aria-expanded="@(on ? "true" : "false")">@Gstr1.Number(t.Table)</button></td><td>@Gstr1.Name(t.Table)@if (t.Table is SalesTable.T4B or SalesTable.T14) { <div class="muted">Not in the tax above, because the @(t.Table == SalesTable.T4B ? "buyer" : "operator") pays it.</div> }</td><td class="n">@t.Count.ToString("N0")</td>@Money5(t.Sum)</tr>
+            @if (on) { <tr class="open-row"><td colspan="8">@Detail(t.Table)</td></tr> }
+        }
+        </tbody><tfoot><tr><td></td><td>All sales@(d.Totals.Any(t => t.Table == SalesTable.T14) ? ", without Table 14" : "")</td><td></td>@Money5(all)</tr></tfoot></table></div>
+}
+@if (R.IsIff) { <p class="muted" style="margin-top:1rem">The list of HSN codes and the list of documents are not in a monthly file. They go in the quarter's GSTR-1, for all three months.</p> }
+else
+{
+    @if (d.Operators.Count > 0)
+    {
+        <h2 style="margin-top:1.6rem">Sales through e-commerce operators <span class="muted">(Table 14)</span></h2><p class="muted">These sales are in the tables above too. Here the portal wants them once more, by operator.</p>
+        <Paged Items="d.Operators"><Head><th>Operator's GSTIN</th><th>Who pays the tax</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></Head><Row Context="o"><tr><td class="mono">@o.Gstin</td><td>@(o.PaysTax ? "The operator, section 9(5)" : "The client")</td>@Money5(o.Sum)</tr></Row></Paged>
+    }
+    @if (d.HsnRegistered.Count + d.HsnConsumers.Count > 0 || d.WithoutHsn != 0)
+    {
+        <div class="head" style="margin-top:1.6rem"><div class="grow"><h2>Sales by <Term Name="HSN code" /> <span class="muted">(Table 12)</span></h2><p class="muted">@(d.HsnTwoParts ? "The portal wants two lists: one for buyers with a GSTIN, one for consumers." : "For this month the portal takes one list.")</p></div>
+            <div class="acts"><button class="@(_consumers ? "" : "on")" @onclick="() => _consumers = false">Buyers with a GSTIN (@d.HsnRegistered.Count)</button><button class="@(_consumers ? "on" : "")" @onclick="() => _consumers = true">Consumers (@d.HsnConsumers.Count)</button></div></div>
+        @if (d.WithoutHsn != 0) { <div class="alert warn">Sales of @Show.Money(d.WithoutHsn) have no HSN code, so they are not in these lists.</div> }
+        <Paged Items="@(_consumers ? d.HsnConsumers : d.HsnRegistered)" Empty="@(_consumers ? "No sales to consumers with an HSN code." : "No sales to buyers with a GSTIN that have an HSN code.")"><Head><th>HSN or SAC</th><th>Item</th><th class="n">Quantity</th><th>Unit</th><th class="n">Rate</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></Head>
+            <Row Context="h"><tr><td class="mono">@h.Hsn</td><td>@h.Description</td><td class="n">@(h.Unit == GstDeck.Core.Sales.Unit.None ? "" : h.Quantity.ToString("#,##0.##"))</td><td>@h.Unit</td><td class="n">@h.Rate.ToString("0.##")%</td>@Money5(h.Sum)</tr></Row></Paged>
+    }
+    <h2 style="margin-top:1.6rem">Documents issued <span class="muted">(Table 13)</span></h2>
+    <p class="muted">The portal wants the first and last number of each series, and how many of them were cancelled. The app works this out from the sales. Check it with the client's invoice books.</p>
+    @if (V.IssuedOld && !V.Locked) { <div class="alert warn"><b>The numbers have changed</b> since @V.Issued!.By checked this list on @Clock.Show(V.Issued.At). Look at it again and save it, or go back to the numbers found.</div> }
+    @if (_edit is { } rows)
+    {
+        <div class="card"><div class="scroll"><table><thead><tr><th>Kind of document</th><th>First number</th><th>Last number</th><th class="n">Total</th><th class="n">Cancelled</th><th class="n">Issued</th><th></th></tr></thead><tbody>
+            @foreach (var x in rows) { <tr><td><select @bind="x.Nature" aria-label="Kind of document" style="max-width:15rem">@foreach (var (n, name) in IssuedRow.Natures) { <option value="@n">@name</option> }</select></td><td><input class="mono" size="13" maxlength="16" @bind="x.From" aria-label="First number" /></td><td><input class="mono" size="13" maxlength="16" @bind="x.To" aria-label="Last number" /></td>
+                <td class="n"><input type="number" min="1" style="width:6rem" @bind="x.Total" @bind:event="oninput" aria-label="Total" /></td><td class="n"><input type="number" min="0" style="width:6rem" @bind="x.Cancelled" @bind:event="oninput" aria-label="Cancelled" /></td><td class="n">@((x.Total - x.Cancelled).ToString("N0"))</td><td><button class="small" @onclick="() => rows.Remove(x)">Remove</button></td></tr> }
+            </tbody></table></div>
+            <div class="bar"><button @onclick="() => rows.Add(new())">Add a series</button><button class="main" disabled="@Busy" @onclick="SaveIssued">Save the list</button><button @onclick="() => _edit = null">Cancel</button></div></div>
+    }
+    else
+    {
+        <Paged Items="d.Issued" Empty="No numbers were found. Add the list by hand if there were sales."><Head><th>Kind of document</th><th>First number</th><th>Last number</th><th class="n">Total</th><th class="n">Cancelled</th><th class="n">Issued</th></Head>
+            <Row Context="x"><tr><td>@IssuedRow.Natures[x.Nature]</td><td class="mono">@x.From</td><td class="mono">@x.To</td><td class="n">@x.Total.ToString("N0")</td><td class="n">@x.Cancelled.ToString("N0")</td><td class="n">@x.Net.ToString("N0")</td></tr></Row></Paged>
+        <div class="bar">@if (CanEdit) { <button @onclick="Edit">Change the list</button> @if (V.Issued is not null) { <button disabled="@Busy" @onclick='() => Act(() => Svc.SetIssuedAsync(R.Id, null, Me), "These are the numbers found in the sales.")'>Back to the numbers found</button> } }
+            @if (V.Issued is { } by) { <span class="muted">Checked by @by.By on @Clock.Show(by.At).</span> }</div>
+    }
+    @if (V.Series.Any(s => s.Missing.Count > 0))
+    {
+        <details class="explain"><summary>@V.Series.Sum(s => s.Missing.Count).ToString("N0") numbers are not in the sales</summary><div><p>A missing number can be a cancelled invoice, or a sale that nobody entered. Ask the client.</p>
+            @foreach (var s in V.Series.Where(s => s.Missing.Count > 0)) { <p><b>@s.Row.From to @s.Row.To:</b> <span class="mono">@string.Join(", ", s.Missing.Take(40))</span>@(s.Missing.Count > 40 ? $" and {s.Missing.Count - 40:N0} more" : "")</p> }</div></details>
+    }
+}
+@code {
+    private sealed class Line { public int Nature { get; set; } = IssuedRow.Invoices; public string From { get; set; } = ""; public string To { get; set; } = ""; public int Total { get; set; } = 1; public int Cancelled { get; set; } }
+    private SalesTable? _open; private string? _doc; private bool _consumers; private List<Line>? _edit;
+    private void Edit() => _edit = S.Data.Issued.Select(x => new Line { Nature = x.Nature, From = x.From, To = x.To, Total = x.Total, Cancelled = x.Cancelled }).ToList();
+    private Task SaveIssued() => Act(async () => { await Svc.SetIssuedAsync(R.Id, _edit!.Select(x => new IssuedRow(x.Nature, x.From ?? "", x.To ?? "", x.Total, x.Cancelled)).ToList(), Me); _edit = null; }, "List of documents saved.");
+
+    private static RenderFragment Money5(SaleSum s) => @<text><td class="n">@Show.Money(s.Taxable)</td><td class="n">@Show.Money(s.Igst)</td><td class="n">@Show.Money(s.Cgst)</td><td class="n">@Show.Money(s.Sgst)</td><td class="n">@Show.Money(s.Cess)</td></text>;
+    private RenderFragment Detail(SalesTable t) => t switch
+    {
+        _ when Gstr1.Lists(t) => Docs(t), SalesTable.T7 => Rates(S.Data.Consumers, "Only totals by state and rate are reported, not each bill."), SalesTable.T11A => Rates(S.Data.AdvancesReceived, "Money received before an invoice was given."), SalesTable.T11B => Rates(S.Data.AdvancesAdjusted, "Advances of earlier months, now set off against invoices. They reduce the tax."),
+        SalesTable.T8 => @<text><p class="muted">Only these totals are reported.</p><div class="scroll"><table><thead><tr><th>Sold to</th><th class="n">Nil rated</th><th class="n">Exempt</th><th class="n">Non-GST</th></tr></thead><tbody>@foreach (var f in S.Data.Free) { <tr><td>@(f.Registered ? "Buyers with a GSTIN" : "Consumers") @(f.Inter ? "in other states" : "within the state")</td><td class="n">@Show.Money(f.Nil)</td><td class="n">@Show.Money(f.Exempt)</td><td class="n">@Show.Money(f.NonGst)</td></tr> }</tbody></table></div></text>,
+        _ => @<p class="muted">The list by operator is below.</p>,
+    };
+    private static RenderFragment Rates(List<RateRow> rows, string say) => @<text><p class="muted">@say</p><Paged Items="rows"><Head><th>Place of supply</th><th class="n">Rate</th><th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></Head><Row Context="r"><tr><td>@States.Name(r.Place)</td><td class="n">@r.Rate.ToString("0.##")%</td>@Money5(r.Sum)</tr></Row></Paged></text>;
+    private RenderFragment Docs(SalesTable t) => @<Paged Items="S.Data.Docs.Where(d => d.Table == t).ToList()"><Head><th>Date</th><th>Number</th><th>Buyer</th><th>Place of supply</th><th class="n">Rates</th><th class="n">Value before tax</th><th class="n">Tax</th><th class="n">Invoice total</th></Head>
+        <Row Context="d">@{ var s = d.Rates.Aggregate(new SaleSum(), (a, r) => a + r.Sum); }<tr><td class="nw">@Show.Date(d.Date)</td><td><button class="link" aria-expanded="@(_doc == d.Key ? "true" : "false")" @onclick="() => _doc = _doc == d.Key ? null : d.Key">@d.Number</button>@if (d.Doc != SaleDoc.Invoice) { <div class="muted">@SaleWords.Label(d.Doc)</div> } @if (d.OnPortal) { <div><span class="tag blue">from e-invoice</span></div> }</td><td>@d.Name<div class="muted mono">@d.Gstin</div></td><td>@States.Name(d.Place)</td><td class="n">@string.Join(", ", d.Rates.Select(r => $"{r.Rate:0.##}%"))</td><td class="n">@Show.Money(s.Taxable)</td><td class="n">@Show.Money(s.Tax)</td><td class="n">@Show.Money(d.Value)</td></tr>
+            @if (_doc == d.Key && SalesCompare.All(V.Work).FirstOrDefault(x => x.First.SourceKey == d.Key) is { } doc) { <tr class="open-row"><td colspan="8"><SaleDocBox S="S" Doc="doc" Changed="Changed" Edit="true" @key="d.Key" /></td></tr> }</Row></Paged>;
+}

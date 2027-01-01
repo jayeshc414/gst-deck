@@ -165,15 +165,11 @@ public sealed partial class SalesService
         // Is it compared with the books and the e-invoices?
         if (v.NotCompared is { Count: > 0 } alone)
         {
-            if (v.Client.FilingRoute == FilingRoute.TallyPrime) stops.Add($"This client's GSTR-1 is prepared in TallyPrime. Import a Tally export for {List(alone)}, so that no sale is entered there twice.");
-            else if (v.Typed is null && r.NoBooksNote.Length == 0) stops.Add($"The sales of {List(alone)} are not compared with the books. Import a Tally export, type the totals of the books, or write why it is not possible.");
+            if (v.BooksMissing && v.Client.FilingRoute == FilingRoute.TallyPrime) stops.Add($"This client's GSTR-1 is prepared in TallyPrime. Import a Tally export for {List(alone)}, so that no sale is entered there twice.");
+            else if (v.BooksMissing) stops.Add($"The sales of {List(alone)} are not compared with the books. Import a Tally export, type the totals of the books, or write why it is not possible.");
             else warn.Add(v.Typed is not null ? $"The sales of {List(alone)} are compared only with totals that {v.Typed.By} typed." : $"The sales of {List(alone)} are not compared with the books: {r.NoBooksNote}");
         }
-        if (w.Setup.MakesEInvoices)
-        {
-            var missing = w.Docs.Where(d => SalesCompare.NeedsEInvoice(d, w.Setup)).Select(SalesView.MonthOf).Distinct().Where(m => !v.Has(FileKind.EInvoices, m)).Order().ToList();
-            if (missing.Count > 0) stops.Add($"The portal's list of e-invoices is not imported for {List(missing)}. Without it the app does not know which sales the portal has already put in GSTR-1.");
-        }
+        if (v.EInvoicesMissing is { Count: > 0 } missing) stops.Add($"The portal's list of e-invoices is not imported for {List(missing)}. Without it the app does not know which sales the portal has already put in GSTR-1.");
 
         // The other returns of the period.
         var filings = await db.Filings.AsNoTracking().Where(f => f.ClientId == v.Client.Id && f.Month >= r.Start.AddMonths(-1) && f.Month <= r.Month).ToListAsync();
@@ -187,14 +183,10 @@ public sealed partial class SalesService
         }
 
         // The list of documents.
-        if (!r.IsIff && book.DocumentsRequired(r.Month) && (w.Docs.Count > 0 || w.Reported.Count > 0))
-        {
-            if (v.IssuedOld) stops.Add("The document numbers have changed since the list of documents was checked. Check it again.");
-            else if (v.Data.Issued.Count == 0) stops.Add("The list of documents issued (Table 13) is empty. The portal needs it.");
-        }
+        if (v.IssuedMissing) stops.Add(v.IssuedOld ? "The document numbers have changed since the list of documents was checked. Check it again in the GSTR-1 tables." : "The list of documents issued (Table 13) is empty. The portal needs it. Fill it in the GSTR-1 tables.");
 
         // For the person who sends it, and for the reviewer.
-        if (finds.Count(f => !f.IsStop && f.IsOpen) is > 0 and var open) warn.Add($"{Many(open, "question is", "questions are")} still open. The reviewer must write a remark on each.");
+        if (finds.Count(f => !f.IsStop && f.IsOpen) is > 0 and var open) warn.Add($"{Many(open, "question is", "questions are")} still open. {(r.Stage == Stage.Reviewed ? "The reviewer approved with a remark." : $"The reviewer must write a remark on {(open == 1 ? "it" : "each")}.")}");
         if (w.LeftOut.Count > 0) warn.Add($"{Many(w.LeftOut.Count, "document is", "documents are")} left out of the return: value {Money.Show(w.LeftOut.Sum(d => d.Sum.Taxable))}, tax {Money.Show(w.LeftOut.Sum(d => d.Sum.Tax))}.");
         if (r.NoSalesNote.Length > 0) warn.Add($"No sales in {List(none)}: {r.NoSalesNote}");
         if (r.End >= Clock.Today) warn.Add($"The period ends on {r.End:dd-MM-yyyy}. More sales may still come.");
@@ -240,8 +232,9 @@ public sealed partial class SalesService
         s.ForBooks = v.Books.Where(b => b.Kind == CompareKind.OnlyHere && here.Contains(b.Mine!)).Select(b => b.Mine!).Concat(unnumbered ? [] : w.Docs.Where(d => d.First.Number.Length == 0 && inBooks.Contains(SalesView.MonthOf(d)))).SelectMany(d => d.Lines).ToList();
         var added = s.ForBooks.Select(l => l.SourceKey).ToHashSet();
 
-        // What is there already has to be put right there too, because GSTR-1 is made there.
-        foreach (var f in v.Fixes.Where(f => !added.Contains(f.DocKey) && !w.Loose.Contains(f.Fix)))
+        // What is there already has to be put right there too, because GSTR-1 is made there. For sales from another file, the comparison knows if TallyPrime has them at all, and which details are different.
+        var compared = v.Books.Where(b => b.Mine is not null).ToLookup(b => b.Mine!.First.SourceKey);
+        foreach (var f in v.Fixes.Where(f => !added.Contains(f.DocKey) && !w.Loose.Contains(f.Fix) && compared[f.DocKey].All(b => b.Other is not null && !SalesCompare.Covers(f.Field))))
             if (w.Docs.Concat(w.LeftOut).FirstOrDefault(d => d.First.SourceKey == f.DocKey) is { } d) s.ToCorrect.Add(new(f.Document, d.Sum, Words(f.Fix), f.By));
         foreach (var b in v.Books.Where(b => b.Other is not null && b.Kind is CompareKind.Differs or CompareKind.OnlyThere && (b.Mine is null || here.Contains(b.Mine))))
             s.ToCorrect.Add(new(Words(b.Other!.First), b.Other.Sum, b.Kind == CompareKind.Differs ? b.Reason.Replace(" here", " in the return").Replace(" there", " in TallyPrime") : "In TallyPrime, but not in the return. Take it out of the period there, or bring it into the sales here.", ""));
@@ -293,7 +286,7 @@ public sealed partial class SalesService
     /// <returns>A sentence for the history.</returns>
     internal async Task<string> RecordAsync(AppDb db, Filing f, SaleSum? portal, string note, Actor who)
     {
-        var r = await db.SalesReturns.Include(x => x.Workspace).FirstOrDefaultAsync(x => x.Workspace.ClientId == f.ClientId && x.Return == f.Return && x.Month == f.Month);
+        var r = await ReturnOf(db, f);
         (f.Igst, f.Cgst, f.Sgst, f.Cess, f.Note) = (portal?.Igst, portal?.Cgst, portal?.Sgst, portal?.Cess, note.Trim());
         if (r is null || r.Stage != Stage.Reviewed)
         {
@@ -314,10 +307,13 @@ public sealed partial class SalesService
         return off.Count > 0 ? $". Not as approved: {says}. {f.Note}" : ". The totals agree with the approval";
     }
 
+    /// <summary>The return that a filing is for. After a change between monthly and quarterly there can be two for a month; then the one that got further.</summary>
+    private static Task<SalesReturn?> ReturnOf(AppDb db, Filing f) => db.SalesReturns.Include(x => x.Workspace).Where(x => x.Workspace.ClientId == f.ClientId && x.Return == f.Return && x.Month == f.Month).OrderByDescending(x => x.Stage).ThenBy(x => x.Id).FirstOrDefaultAsync();
+
     /// <summary>Takes the marks away again when a filing record is removed.</summary>
     internal async Task UnrecordAsync(AppDb db, Filing f, Actor who)
     {
-        var r = await db.SalesReturns.Include(x => x.Workspace).FirstOrDefaultAsync(x => x.Workspace.ClientId == f.ClientId && x.Return == f.Return && x.Month == f.Month);
+        var r = await ReturnOf(db, f);
         if (r is null) return;
         if (r.IsIff) NeedOpen(await db.SalesReturns.Include(x => x.Workspace).FirstOrDefaultAsync(x => x.WorkspaceId == r.WorkspaceId && x.Return == ReturnType.Gstr1));
         foreach (var x in await db.SalesRows.Where(x => x.ReportedIn == r.Id).ToListAsync()) (x.ReportedIn, x.NumberKey) = (null, x.Number.ToUpperInvariant());

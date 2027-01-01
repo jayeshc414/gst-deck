@@ -60,6 +60,9 @@ public static class SalesCompare
     /// <summary>Sales without a number, such as day totals, can only be compared as one sum.</summary>
     public static SaleSum Unnumbered(IEnumerable<SalesDoc> docs) => docs.Where(d => d.First.Number.Length == 0).Aggregate(new SaleSum(), (a, d) => a + d.Sum);
 
+    /// <summary>The comparison shows if the other side has this detail right. It does not look at the others.</summary>
+    public static bool Covers(SalesFixField f) => f is SalesFixField.BuyerGstin or SalesFixField.Number or SalesFixField.Date or SalesFixField.DocType or SalesFixField.PlaceOfSupply or SalesFixField.Supply or SalesFixField.ReverseCharge or SalesFixField.TaxType;
+
     private static List<string> Differences(SalesDoc a, SalesDoc b)
     {
         var why = new List<string>();

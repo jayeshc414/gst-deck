@@ -3,10 +3,11 @@
     <p>This builds the <Term Name="ITC" Text="ITC" /> register: every purchase, return, reversal, import and <Term Name="Reverse charge" Text="reverse charge" /> entry of the month, with its tax. The next steps compare it with the GST portal.</p>
     <p>Only month-end GST entries that move the input tax balance are left out, and they are listed so you can check them.</p></Explain>
 <Message Error="@Error" Done="@Done" />
-@if (_map is not null) { @Mapping }
+@if (_map is not null) { <ColumnCard TMap="ColumnMapping" TField="PurchaseField" Sheets="_sheets" @bind-Map="_map" Saved="_saved" Fill="(m, h) => PurchaseSheet.Fill(m, h, null)" Problems="PurchaseSheet.Problems" Label="PurchaseSheet.Label" Button="Import purchases" Busy="Busy" OnImport="SaveSheet" OnCancel="() => _map = null"
+    Hint="Several columns can feed one tax. For example &quot;CGST 9%&quot; and &quot;CGST 2.5%&quot; are both CGST and are added together." /> }
 else
 {
-    @if (_ledgers.Count > 0 && CanEdit) { @Ledgers }
+    @if (_ledgers.Count > 0 && CanEdit) { <LedgerCard Ledgers="_ledgers" Known="_known" Busy="Busy" Why="a wrong guess changes the credit" OnSave="Classify" /> }
     @if (CanEdit && (_books.Count == 0 || _more))
     {
         @if (_books.Count > 0)
@@ -42,10 +43,10 @@ else
     {
         _books = (await Imports.CurrentAsync(W.Id)).Where(b => b.Kind is FileKind.PurchaseSheet or FileKind.TallyXml).ToList(); _lines = await Recon.LinesAsync(W.Id);
         var tally = _books.Where(b => b.Kind == FileKind.TallyXml).Select(TallyDetail.Of).ToList(); _adjust = tally.SelectMany(t => t.Adjustments).ToList();
-        var known = await Imports.LedgersAsync(W.ClientId);
-        _ledgers = tally.SelectMany(t => t.Ledgers).Where(l => l.Class.Use == LedgerUse.Unclassified || l.Class.ByPerson).DistinctBy(l => l.Name).OrderBy(l => l.Class.ByPerson).ToList();
-        _answers = _ledgers.ToDictionary(l => l.Name, l => known.TryGetValue(l.Name, out var k) ? new Answer { Use = k.Use, Head = k.Head, Rate = k.Rate } : new Answer { Head = l.Class.Head, Rate = l.Class.Rate });
+        _known = await Imports.LedgersAsync(W.ClientId); _ledgers = LedgerCard.ToShow(tally.SelectMany(t => t.Ledgers));
     }
+    private List<LedgerUsage> _ledgers = []; private Dictionary<string, LedgerClass> _known = [];
+    private Task Classify(LedgerCard.Answers a) => Act(() => Imports.ClassifyAsync(W.Id, a, Me), "Saved. The Tally file was read again with your answers.");
     private Task Nil() => Act(async () => { if (string.IsNullOrWhiteSpace(_nil)) throw new UserException("Write how you know that there were no purchases."); await Works.SetNoPurchasesAsync(W.Id, _nil, Me); }, "Marked as no purchases.");
     private Task Tally(int id) => Act(async () => { _read = 0; await Imports.ImportTallyAsync(id, _add && _books.Count > 0, Me, new Reader(n => InvokeAsync(() => { _read = n; StateHasChanged(); }))); (_more, _add, _read) = (false, false, 0); }, "Tally file imported.");
     private sealed class Reader(Action<int> f) : IProgress<int> { public void Report(int value) => f(value); }
@@ -54,30 +55,4 @@ else
     private ColumnMapping? _map; private List<Sheet> _sheets = []; private int _file; private bool _saved;
     private Task Preview(int id) => Run(async () => { (_sheets, _map, _saved) = await Imports.PreviewSheetAsync(id); _file = id; });
     private Task SaveSheet() => Act(async () => { await Imports.ImportSheetAsync(_file, _map!, _add && _books.Count > 0, Me); (_map, _more, _add) = (null, false, false); }, "Excel file imported. The column choices are saved for this client.");
-    private void Remap(string sheet, int row) { var s = _sheets.First(x => x.Name == sheet); _map = PurchaseSheet.Fill(new() { Sheet = sheet, HeaderRow = row }, Headings.Of(s, row), null); }
-    private RenderFragment Mapping => @<div class="card"><h2>What is in each column?</h2><p class="lead">@(_saved ? "Your saved choices for this client are filled in. Check them and import." : "The app guessed from the headings. Check each one against the examples. Your choices are remembered for this client.")</p>
-        <div class="bar">@if (_sheets.Count > 1) { <label>Sheet<select value="@_map!.Sheet" @onchange="e => Remap((string)e.Value!, 1)">@foreach (var s in _sheets) { <option>@s.Name</option> }</select></label> }<label>Headings are in row<input type="number" min="1" max="50" value="@_map!.HeaderRow" @onchange='e => { if (int.TryParse($"{e.Value}", out var n) && n is > 0 and <= 50) Remap(_map!.Sheet, n); }' /></label></div>
-        @{ var sheet = _sheets.First(s => s.Name == _map!.Sheet); var heads = Headings.Of(sheet, _map.HeaderRow); var problems = PurchaseSheet.Problems(_map); }
-        <div class="scroll"><table><thead><tr><th>Heading in the file</th><th>Examples</th><th>This column is</th></tr></thead><tbody>
-            @for (var i = 0; i < heads.Count; i++) { var n = i; var h = heads[n]; var f = _map.Columns.GetValueOrDefault(h); <tr class="@(f > PurchaseField.NotUsed ? "" : "open-row")"><td><b>@h</b></td><td class="muted">@string.Join("   |   ", sheet.Rows.Skip(_map.HeaderRow).Take(60).Select(r => n < r.Length ? Cells.Text(r[n]) : "").Where(t => t.Length > 0).Distinct().Take(3))</td>
-                <td><select value="@f" @onchange="e => _map!.Columns[h] = Enum.Parse<PurchaseField>((string)e.Value!)" aria-label="@($"What is {h}?")">@foreach (var p in Enum.GetValues<PurchaseField>()) { <option value="@p">@(p == PurchaseField.Undecided ? "Not sure / not needed" : PurchaseSheet.Label(p))</option> }</select></td></tr> }</tbody></table></div>
-        <p class="muted">Several columns can feed one tax. For example "CGST 9%" and "CGST 2.5%" are both CGST and are added together.</p>
-        @if (problems.Count > 0) { <div class="alert warn"><ul>@foreach (var p in problems) { <li>@p</li> }</ul></div> }
-        <div class="bar"><button class="main" disabled="@(Busy || problems.Count > 0)" @onclick="SaveSheet">@(Busy ? "Importing…" : "Import purchases")</button><button @onclick="() => _map = null">Cancel</button></div></div>;
-
-    // ---- what each Tally ledger is ---------------------------------------
-    private sealed class Answer { public LedgerUse Use; public TaxHead? Head; public decimal? Rate; }
-    private List<LedgerUsage> _ledgers = []; private Dictionary<string, Answer> _answers = [];
-    private static readonly (LedgerUse Use, string Name, string Say)[] Uses =
-    [
-        (LedgerUse.Input, "Input tax", "GST paid on purchases, which the client claims"), (LedgerUse.Output, "Output tax", "GST charged on sales. Left out of the register"), (LedgerUse.Both, "Both in one ledger", "Purchases and sales use the same ledger"),
-        (LedgerUse.ReverseCharge, "Reverse charge input", "Input tax on RCM purchases"), (LedgerUse.Import, "Import input", "IGST paid to customs"), (LedgerUse.Ignore, "Not GST", "Has nothing to do with GST input or output"),
-    ];
-    private Task Classify() => Act(() => Imports.ClassifyAsync(W.Id, _answers.ToDictionary(a => a.Key, a => (a.Value.Use, a.Value.Head, a.Value.Rate)), Me), "Saved. The Tally file was read again with your answers.");
-    private RenderFragment Ledgers => @<div class="card">@{ var open = _ledgers.Where(l => l.Class.Use == LedgerUse.Unclassified).ToList(); }
-        @if (open.Count > 0) { <h2>What are these @open.Count tax ledger@(open.Count == 1 ? "" : "s")?</h2><p class="lead">A name such as "CGST 9%" can be input tax or output tax. The app does not guess, because a wrong guess changes the credit. Your answer is remembered for this client.</p> @foreach (var l in open) { @One(l) } <button class="main" disabled="@(Busy || _answers.All(a => a.Value.Use == LedgerUse.Unclassified))" @onclick="Classify">@(Busy ? "Reading the file again…" : "Save the answers")</button> }
-        @if (_ledgers.Count > open.Count) { <details><summary>@(_ledgers.Count - open.Count) ledgers were classified by a person. Change them</summary>@foreach (var l in _ledgers.Except(open)) { @One(l) }<button disabled="@Busy" @onclick="Classify">Save changes</button></details> }</div>;
-    private RenderFragment<LedgerUsage> One => l => @<div class="item">@{ var a = _answers[l.Name]; }<div class="item-top"><div><h3>@l.Name</h3><p class="muted">In group @l.Group. @l.Hint</p></div><div class="amt">@Show.Money(l.Debit)<div class="muted">debit, and @Show.Money(l.Credit) credit</div></div></div>
-        <div class="picks">@foreach (var (use, name, say) in Uses) { <label class="pick @(a.Use == use ? "on" : "")"><input type="radio" name="@("use-" + l.Name)" checked="@(a.Use == use)" @onchange="() => a.Use = use" /><span><b>@name</b>@say</span></label> }</div>
-        @if (a.Use is LedgerUse.Input or LedgerUse.Both or LedgerUse.ReverseCharge or LedgerUse.Import) { <div class="bar"><label>Tax<select @bind="a.Head"><option value="">Choose</option><option value="@TaxHead.Cgst">CGST</option><option value="@TaxHead.Sgst">SGST / UTGST</option><option value="@TaxHead.Igst">IGST</option><option value="@TaxHead.Cess">Cess</option></select></label><label>Full GST rate %<input type="number" step="0.01" min="0" max="100" @bind="a.Rate" /></label><span class="muted">For CGST 9%, the full rate is 18. Leave it blank if the ledger holds several rates.</span></div> }</div>;
 }

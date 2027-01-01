@@ -1,0 +1,87 @@
+@inherits SaleBase
+<Explain Title="What this step does" Open="@(S.Compared.Count == 0 && V.EInvoices.Count == 0)">
+    <p>It compares the sales with other records of the same sales, so that nothing is missing and nothing is counted twice: the client's <b>books</b>, and the <b>e-invoices</b> that the portal has.</p>
+    <p>Each difference becomes a question in the step <b>Check</b>.</p></Explain>
+<Message Error="@Error" Done="@Done" />
+
+<h2>With the books</h2>
+@foreach (var c in S.Compared)
+{
+    var open = c.Difference - c.Why.Aggregate(new SaleSum(), (a, w) => a + w.Difference); var counts = c.Why.Any(w => w.Count > 0);
+    <div class="card"><div class="item-top"><div><h3>@c.Source</h3>@if (c.Same > 0) { <p class="muted">@c.Same.ToString("N0") document@(c.Same == 1 ? "" : "s") agree.</p> }</div><span class="tag @(c.Difference.Within(1) ? "green" : open.Within(1) ? "blue" : "amber")" style="margin-left:auto">@(c.Difference.Within(1) ? "The totals agree" : open.Within(1) ? "Every difference has a reason" : "The totals do not agree")</span></div>
+        <div class="scroll"><table><thead><tr><th></th>@if (counts) { <th class="n">Documents</th> }<th class="n">Value before tax</th><th class="n">IGST</th><th class="n">CGST</th><th class="n">SGST</th><th class="n">Cess</th></tr></thead><tbody>
+            @Line(V.Work.Reported.Count > 0 ? "In the return and the monthly files" : "In the return", null, c.Mine, counts) @Line("In the books", null, c.Other, counts)
+            @foreach (var w in c.Why) { @Line(w.Name, w.Count == 0 ? null : w.Count, w.Difference, counts, true) }
+            </tbody><tfoot>@Line("Difference", null, c.Difference, counts)</tfoot></table></div></div>
+}
+@if (S.Compared.Count == 0) { <div class="card"><p>@(V.NotCompared.Count > 0 || V.Batches.Count == 0 ? "The sales are not compared with the books yet." : "There is nothing to compare.")</p>@if (R.NoBooksNote.Length > 0) { <p><b>Marked as not possible:</b> @R.NoBooksNote @if (CanEdit) { <button class="link" disabled="@Busy" @onclick='() => Act(() => Svc.SetNoBooksAsync(R.Id, "", Me))'>Remove the mark</button> }</p> }</div> }
+@if (V.Books.Any(b => b.Kind != CompareKind.Same)) { @List(V.Books, "the books", "BOOKS_DIFFER") }
+@if (CanEdit)
+{
+    var fromTally = V.Months.All(m => V.Has(FileKind.SalesTally, m)); var portal = C.FilingRoute == FilingRoute.GstPortal;
+    @if (fromTally) { <p class="muted">So there is nothing more to compare.</p> }
+    else if (V.Batches.Any(b => b.Kind == FileKind.SalesSheet))
+    {
+        <details class="card" open="@(V.NotCompared.Count > 0 && V.Typed is null && R.NoBooksNote.Length == 0)"><summary>Compare with the books@(V.Has(FileKind.BooksTally, R.Month) ? " again" : "")</summary>
+            <div class="cards" style="margin-top:1rem">
+                <div class="card"><h3>With a Tally export</h3><p>Compares document by document. The sales stay as your file has them.</p>
+                    @if (V.Months.Count() > 1) { <p>@foreach (var m in V.Months) { <label class="line"><input type="checkbox" checked="@_months.Contains(m)" @onchange="() => { if (!_months.Remove(m)) _months.Add(m); }" /> @Show.Month(m)</label> }</p> }
+                    @if (_tally is { } t) { <button class="main" disabled="@Busy" @onclick="() => Books(t.Id)">Use the export that is here</button><p class="muted">@t.OriginalName, uploaded by @t.UploadedBy on @Clock.Show(t.UploadedAt).</p> }
+                    <Upload Text="Choose Tally XML" Accept=".xml" W="W" Kind="FileKind.BooksTally" Disabled="Busy" OnSaved="Books" />@if (Busy && _read > 0) { <p>@_read.ToString("N0") vouchers read…</p> }</div>
+                @if (portal)
+                {
+                    <div class="card"><h3>With totals that you type</h3><p>For books that are not in Tally. Take the totals of the sales account and the output tax accounts.</p>
+                        <div class="bar">@foreach (var (name, i) in Heads) { <label>@name<input type="number" step="0.01" style="width:9rem" value="@_typed[i]" @onchange='e => _typed[i] = decimal.TryParse($"{e.Value}", NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : 0' /></label> }</div>
+                        <button disabled="@Busy" @onclick="Typed">Compare these totals</button>@if (V.Typed is { } x) { <p class="muted">Typed by @x.By on @Clock.Show(x.At). <button class="link" disabled="@Busy" @onclick="() => Act(() => Svc.SetBooksAsync(R.Id, null, Me))">Take them out</button></p> }</div>
+                    <div class="card"><h3>It is not possible</h3><p>For example, when the client keeps no books. The reviewer sees the reason.</p><label>Why?<input @bind="_note" /></label><button style="margin-top:.6rem" disabled="@Busy" @onclick="NoBooks">Go on without the books</button></div>
+                }
+                else { <div class="card"><h3>Why a Tally export is needed</h3><p>This client's GSTR-1 is prepared in TallyPrime. The app has to know which sales are there already, so that none is entered twice.</p></div> }
+            </div></details>
+    }
+}
+
+<h2 style="margin-top:1.6rem">With the <Term Name="E-invoice" Text="e-invoices" /></h2>
+@{ var there = S.Data.Docs.Count(d => d.OnPortal); var lists = V.Batches.Where(b => b.Kind == FileKind.EInvoices).ToList(); var need = C.MakesEInvoices || lists.Count > 0; }
+@if (lists.Count > 0)
+{
+    <div class="alert info"><b>@there.ToString("N0") sale@(there == 1 ? " is" : "s are") in GSTR-1 on the portal already</b>, put there from the e-invoice@(there == 1 ? "" : "s") with the same details. @(C.FilingRoute == FilingRoute.GstPortal ? $"{(there == 1 ? "It is" : "They are")} not in the file for the portal, so nothing is counted twice." : "Compare the totals on the portal before you upload anything from TallyPrime.")</div>
+    @if (V.EInvoices.Any(b => b.Kind != CompareKind.Same)) { @List(V.EInvoices, "the e-invoice", "EINV_DIFFERS") }
+}
+@if (!need) { <div class="card"><p>This client is not marked as one that makes e-invoices, so the app does not ask for the list. @if (Me.CanWork) { <a href="/clients/@C.Id">Change this on the client's page</a> }</p></div> }
+@if (CanEdit)
+{
+    <details class="@(need ? "card" : "explain")" open="@(C.MakesEInvoices && lists.Count == 0)"><summary>Import the portal's list of e-invoices@(lists.Count > 0 ? " again" : "")</summary>
+        <div><p>On the GST portal, open <b>Returns Dashboard</b>, choose the month, open <b>GSTR-1</b> and choose <b>Download details from e-invoices (Excel)</b>. The portal fills it about two days after the e-invoice is made.</p>
+            @if (V.Months.Count() > 1) { <label>Month of the list<select @bind="_month">@foreach (var m in V.Months) { <option value="@m">@Show.Month(m)</option> }</select></label> }
+            <Upload Text="Choose the e-invoice list" Accept=".xlsx,.xls,.zip" W="W" Kind="FileKind.EInvoices" Disabled="Busy" OnSaved="EInvoices" /></div></details>
+}
+@if (_proof.Count > 0) { <div style="height:1rem"></div><Proof Batches="_proof" /> }
+@code {
+    private static readonly (string Name, int At)[] Heads = [("Value before tax", 0), ("IGST", 1), ("CGST", 2), ("SGST", 3), ("Cess", 4)];
+    private StoredFile? _tally; private List<ImportBatch> _proof = []; private HashSet<DateOnly> _months = []; private DateOnly _month; private decimal[] _typed = new decimal[5]; private string _note = ""; private int _read; private CompareKind? _kind; private string? _open; private string _list = "";
+
+    protected override async Task LoadAsync()
+    {
+        _proof = V.Batches.Where(b => b.Kind is FileKind.BooksTally or FileKind.EInvoices).ToList();
+        var used = _proof.Select(b => b.FileId).ToHashSet(); _tally = (await Svc.TallyFilesAsync(W.Id)).FirstOrDefault(f => !used.Contains(f.Id));
+        _months = [.. V.Months.Where(m => V.Has(FileKind.SalesSheet, m))]; if (_month == default || !V.Months.Contains(_month)) _month = V.Months.FirstOrDefault(m => !V.Has(FileKind.EInvoices, m), V.Months.Last());
+        if (V.Typed is { } t) _typed = [t.Sum.Taxable, t.Sum.Igst, t.Sum.Cgst, t.Sum.Sgst, t.Sum.Cess];
+    }
+    private Task Books(int id) => Act(async () => { _read = 0; await Svc.ImportTallyAsync(id, true, new([.. _months]), Me, new Reader(n => InvokeAsync(() => { _read = n; StateHasChanged(); }))); _read = 0; }, "Compared with the books.");
+    private Task EInvoices(int id) => Act(() => Svc.ImportEInvoicesAsync(id, _month, Me), "Compared with the e-invoices.");
+    private Task Typed() => Act(() => Svc.SetBooksAsync(R.Id, new(_typed[0], _typed[1], _typed[2], _typed[3], _typed[4]), Me), "Compared with your totals.");
+    private Task NoBooks() => Act(async () => { if (string.IsNullOrWhiteSpace(_note)) throw new UserException("Write why the sales cannot be compared with the books."); await Svc.SetNoBooksAsync(R.Id, _note, Me); _note = ""; }, "Saved.");
+    private sealed class Reader(Action<int> f) : IProgress<int> { public void Report(int value) => f(value); }
+
+    private static RenderFragment Line(string name, int? count, SaleSum s, bool counts, bool part = false) => @<tr class="@(part ? "open-row" : "")"><td>@(part ? $"of this: {name[..1].ToLowerInvariant()}{name[1..]}" : name)</td>@if (counts) { <td class="n">@(count?.ToString("N0"))</td> }<td class="n">@Show.Money(s.Taxable)</td><td class="n">@Show.Money(s.Igst)</td><td class="n">@Show.Money(s.Cgst)</td><td class="n">@Show.Money(s.Sgst)</td><td class="n">@Show.Money(s.Cess)</td></tr>;
+    private static string Name(CompareKind k, string where) => k switch { CompareKind.Same => "Same on both sides", CompareKind.Differs => "Other details", CompareKind.OnlyHere => $"Not in {(where == "the books" ? where : "the list")}", _ => "Not in the sales here" };
+
+    private RenderFragment List(List<CompareRow> rows, string where, string code) => @<text>
+        <div class="tiles">@foreach (var k in Enum.GetValues<CompareKind>()) { var n = rows.Count(r => r.Kind == k); <button class="tile @(_list == code && _kind == k ? "on" : "")" aria-pressed="@(_list == code && _kind == k ? "true" : "false")" disabled="@(n == 0)" @onclick="() => { _kind = _list == code && _kind == k ? null : k; _list = code; _open = null; }"><b>@n.ToString("N0")</b><span class="label">@Name(k, where)</span></button> }</div>
+        @{ var show = rows.Where(r => _list == code && _kind is { } k ? r.Kind == k : r.Kind != CompareKind.Same).ToList(); }
+        <Paged Items="show"><Head><th>Result</th><th>Document</th><th>Buyer</th><th class="n">Total here</th><th class="n">Total in @where</th><th>Reason</th></Head>
+            <Row Context="r">@{ var l = r.Any.First; var key = $"{code}|{l.SourceKey}"; }<tr><td><span class="tag @Show.CompareColour(r.Kind)">@Name(r.Kind, where)</span></td><td>@(l.Number.Length > 0 ? l.Number : "No number")<div class="muted">@SaleWords.Label(l.Doc), @Show.Date(l.Date)</div></td><td>@l.BuyerName<div class="muted mono">@l.BuyerGstin</div></td><td class="n">@Show.Money(r.Mine?.Value)</td><td class="n">@Show.Money(r.Other?.Value)</td>
+                <td class="reason">@r.Reason @if (r is { Mine: not null, Other: not null }) { <button class="link" @onclick="() => _open = _open == key ? null : key">@(_open == key ? "Hide" : "Compare")</button> }</td></tr>
+                @if (_open == key) { <tr class="open-row"><td colspan="6"><SaleSides Of="r" Where="@where" /></td></tr> }</Row></Paged>
+        @if (rows.Any(r => r.Kind != CompareKind.Same) && !V.Locked) { <p style="margin:.6rem 0 1rem"><a class="button" href="@Url("check")&kind=@(S.Findings.FirstOrDefault(f => f.Code.StartsWith(code[..5]))?.Code)">Answer the questions about them <Icon Name="arrow" Size="16" /></a></p> }</text>;
+}

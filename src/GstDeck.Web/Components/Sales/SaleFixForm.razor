@@ -1,0 +1,45 @@
+@* One correction: the right value, and how the person knows. The file itself stays as it is. *@
+<div class="bar fix">
+    @switch (Field)
+    {
+        case SalesFixField.LeaveOut: break;
+        case SalesFixField.PlaceOfSupply: @Pick("Right place of supply", States.All.Where(s => s.Key is not ("25" or "28" or "96" or "99")).Select(s => (s.Key, $"{s.Value} ({s.Key})"))) break;
+        case SalesFixField.Supply: @Pick("Right supply type", Enum.GetValues<SupplyKind>().Select(k => (k.ToString(), SaleWords.Label(k)))) break;
+        case SalesFixField.DocType: @Pick("Right document type", Enum.GetValues<SaleDoc>().Select(k => (k.ToString(), SaleWords.Label(k)))) break;
+        case SalesFixField.Kind: @Pick("This sale is", [(nameof(TaxKind.NilRated), "Nil rated (GST rate is 0%)"), (nameof(TaxKind.Exempt), "Exempt"), (nameof(TaxKind.NonGst), "Outside GST (non-GST)"), (nameof(TaxKind.Taxable), "Taxable")]) break;
+        case SalesFixField.TaxType: @Pick("Tax that was charged", [(SalesFixes.Inter, "IGST"), (SalesFixes.Intra, "CGST and SGST, half each")]) break;
+        case SalesFixField.ReverseCharge: @Pick("The buyer pays the tax (reverse charge)", [(SalesFixes.Yes, "Yes"), (SalesFixes.No, "No")]) break;
+        case SalesFixField.OriginalLarge: @Pick($"Was the original invoice above Rs {Money.Show(S.View.Work.Setup.ConsumerLimit)}?", [(SalesFixes.Yes, "Yes"), (SalesFixes.No, "No")]) break;
+        case SalesFixField.Rate: @Pick("Right GST rate", Rates()) break;
+        case SalesFixField.Date or SalesFixField.ShippingBillDate: <label>@SalesFixes.Label(Field)<input type="date" @bind="_date" /></label> break;
+        case SalesFixField.BuyerGstin or SalesFixField.EcomGstin:
+            <label>@(Field == SalesFixField.BuyerGstin ? "Right GSTIN of the buyer" : "Operator's GSTIN")<input class="mono" size="22" maxlength="20" @bind="_to" @bind:event="oninput" />
+                <span class="@(_to.Trim().Length > 0 && Gstin.Problem(_to) is not null ? "hint late" : "hint")">@(_to.Trim().Length == 0 ? Field == SalesFixField.BuyerGstin ? "Leave it blank if the buyer has none." : "" : Gstin.Problem(_to) ?? $"Valid. {States.Name(Gstin.StateOf(_to))}")</span></label> break;
+        default: <label>@(Field == SalesFixField.Number ? "Right number" : SalesFixes.Label(Field))<input size="20" maxlength="@(Field == SalesFixField.Number ? 16 : 40)" @bind="_to" /></label> break;
+    }
+    <label class="grow">@(Field == SalesFixField.LeaveOut ? "Why does this not belong in the return?" : "How do you know?")<input @bind="_remark" placeholder="@(Field == SalesFixField.LeaveOut ? "For example: entered twice, same as INV/12" : "For example: checked with the invoice")" /></label>
+    <button class="main" disabled="@Busy" @onclick="Save">@(Busy ? "Saving…" : Field == SalesFixField.LeaveOut ? "Leave it out" : "Save")</button><button @onclick="OnCancel">Cancel</button>
+</div>
+@if (Field == SalesFixField.LeaveOut) { <p class="muted">It stays in the list, marked as left out, with your remark. The reviewer sees it.</p> }
+@code {
+    public sealed record Entry(SalesFixField Field, string To, string Remark);
+    [Parameter, EditorRequired] public SalesState S { get; set; } = default!; [Parameter] public SalesFixField Field { get; set; }
+    /// <summary>The rates that can be chosen depend on it.</summary>
+    [Parameter] public DateOnly? On { get; set; }
+    [Parameter] public bool Busy { get; set; } [Parameter] public EventCallback<Entry> OnSave { get; set; } [Parameter] public EventCallback OnCancel { get; set; }
+    private string _to = "", _remark = ""; private DateOnly? _date; private SalesFixField? _for;
+
+    protected override void OnParametersSet() { if (_for == Field) return; (_for, _to, _date) = (Field, "", null); }
+    private Task Save() => OnSave.InvokeAsync(new(Field, Field == SalesFixField.LeaveOut ? SalesFixes.Yes : Field is SalesFixField.Date or SalesFixField.ShippingBillDate ? _date?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) ?? "" : _to, _remark));
+    private IEnumerable<(string, string)> Rates() { var (usual, old) = S.View.Work.Setup.Rules.Rates(On ?? S.View.Return.End); return usual.Order().Select(r => (Money.Key(r), $"{r:0.##}%")).Concat(old.Order().Select(r => (Money.Key(r), $"{r:0.##}% (old)"))); }
+    private RenderFragment Pick(string label, IEnumerable<(string Value, string Text)> options) => @<label>@label<select @bind="_to"><option value="">Choose</option>@foreach (var (v, t) in options) { <option value="@v">@t</option> }</select></label>;
+
+    /// <summary>What a button says that opens this correction.</summary>
+    public static string Button(SalesFixField f) => f switch
+    {
+        SalesFixField.LeaveOut => "Leave it out", SalesFixField.BuyerGstin => "Correct the GSTIN", SalesFixField.Number => "Correct the number", SalesFixField.Date => "Correct the date", SalesFixField.PlaceOfSupply => "Change the place of supply",
+        SalesFixField.Supply => "Change the supply type", SalesFixField.ReverseCharge => "Change the reverse charge", SalesFixField.EcomGstin => "Enter the operator's GSTIN", SalesFixField.Rate => "Correct the rate", SalesFixField.Kind => "Taxable, exempt or nil rated",
+        SalesFixField.TaxType => "Change the type of tax", SalesFixField.OriginalLarge => "Answer about the original invoice", SalesFixField.PortCode => "Add the port code", SalesFixField.ShippingBillNo => "Add the shipping bill number", SalesFixField.ShippingBillDate => "Add the shipping bill date",
+        _ => "Change the document type",
+    };
+}

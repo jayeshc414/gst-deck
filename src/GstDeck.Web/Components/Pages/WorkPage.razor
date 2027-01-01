@@ -5,6 +5,7 @@
 @inject ImportService Imports
 @inject ReconService Recon
 @inject RuleService Rules
+@inject SalesService Sales
 @inject NavigationManager Nav
 <PageTitle>@(_w is null ? "Month" : $"{_w.Client.Name}, {_w.Period.Label}") - GST Deck</PageTitle>
 @if (_w is null) { <p>@(_missing ? "This period does not exist." : "Loading…")</p> return; }
@@ -12,6 +13,7 @@
     <Sub><span class="mono">@_w.Client.Gstin</span> &nbsp; <b>@_w.Period.Label</b> &nbsp; <span class="tag @Show.StageColour(_w.Stage)">@Show.Stage(_w.Stage)</span> &nbsp; GSTR-3B due <b>@Show.Date(_due)</b>@(_w.Client.AssignedTo is { } a ? $", handled by {a.DisplayName}" : "")</Sub>
     <ChildContent><button @onclick="() => Go(-1)" disabled="@Busy">◀ @Label(-1)</button><button @onclick="() => Go(1)" disabled="@(Busy || _w.Period.Next.Start > Clock.Today)">@Label(1) ▶</button></ChildContent>
 </PageHead>
+<WorkSwitch Id="Id" />
 <Message Error="@Error" Done="@Done" />
 <nav class="rail" aria-label="Steps for this month">
     @foreach (var s in _steps) { <a href="@Url(s.Tab)" class="@(s.Tab == Now ? "on" : "")" aria-current="@(s.Tab == Now ? "step" : null)"><span class="dot @s.Mark">@if (s.Mark == "ok") { <Icon Name="check" Size="15" /> } else { @s.No }</span><span>@s.Name<span class="muted">@s.Say</span></span></a> }
@@ -47,10 +49,8 @@
                 <li><div><b>GSTR-3B is due on @Show.Date(_due)</b><span class="muted">@(_due < Clock.Today ? "This date has passed." : $"{_due.DayNumber - Clock.Today.DayNumber} days left.") Check the portal for any late extension.</span></div></li></ul>
             <p><a href="/work/@Id/files">Files and history of this @(_w.Period.Months == 1 ? "month" : "quarter")</a></p></div>
             <div class="card"><h2><Term Name="GSTR-1" /> for sales</h2>
-                <ul class="steps">@foreach (var s in _sales) { <li><div><b>@ReturnFiles.Name(s.Ret) for @(s.Ret == ReturnType.Iff ? Show.Month(s.Month) : _w.Period.Label) is due on @Show.Date(s.Due)</b>@if (s.Optional) { <span class="muted">Optional.</span> }
-                    </div></li> }</ul>
-                <p><Term Name="Filing route" />: <b>@ReturnFiles.Name(_w.Client.FilingRoute)</b>@if (Me.CanWork) { <text>&nbsp; <a href="/clients/@_w.ClientId">Change</a></text> }</p>
-                <p class="muted">The screens for sales are still being built. Until they are here, prepare this return as you do now, then record its ARN on the status board.</p></div></div></div>
+                <ul class="steps">@foreach (var s in _sales) { <li><div><b>@ReturnFiles.Name(s.Ret) for @(s.Ret == ReturnType.Iff ? Show.Month(s.Month) : _w.Period.Label) is due on @Show.Date(s.Due)</b>@if (s.At is { } at) { <span class="tag @(_filed.Contains(at.Id) ? "green" : Show.StageColour(at.Stage))">@(_filed.Contains(at.Id) ? "Filed" : Show.Stage(at.Stage))</span> } @if (s.Optional) { <span class="muted">Optional.</span> }</div></li> }</ul>
+                <a class="button" href="/sales/@Id">Open the sales <Icon Name="arrow" Size="16" /></a></div></div></div>
         break;
 }
 @code {
@@ -59,7 +59,7 @@
     private sealed record Step(string Tab, string No, string Name, string Say, string Mark);
     private sealed record Next(string Title, string Why, string Button, string Tab);
     private Workspace? _w; private bool _missing; private List<Step> _steps = []; private Next _next = new("", "", "", ""); private DateOnly _due, _twoB; private int _loaded;
-    private List<(ReturnType Ret, DateOnly Month, DateOnly Due, bool Optional)> _sales = [];
+    private List<(ReturnType Ret, DateOnly Month, DateOnly Due, bool Optional, SalesReturn? At)> _sales = []; private HashSet<int> _filed = [];
     private List<PurchaseLine> _lines = []; private Dictionary<long, string> _status = [];
     private string Now => Tab?.ToLowerInvariant() ?? "";
     protected override Task LoadAsync() => Load();
@@ -75,7 +75,8 @@
         if (_w is null) return;
         var book = await Rules.GetAsync();
         _due = book.DueDate(ReturnType.Gstr3b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date; _twoB = book.DueDate(ReturnType.Gstr2b, _w.Filer, _w.Period.LastMonth, _w.Client.StateCode).Date;
-        _sales = Enumerable.Range(0, _w.Period.Months).Select(i => _w.Period.Start.AddMonths(i)).SelectMany(m => Board.Returns(_w.Filer, m).Where(r => r.Ret is ReturnType.Gstr1 or ReturnType.Iff).Select(r => (r.Ret, m, book.DueDate(r.Ret, _w.Filer, m, _w.Client.StateCode).Date, r.Optional))).ToList();
+        var returns = await Sales.ReturnsAsync(Id); _filed = await Sales.FiledAsync(Id);
+        _sales = Enumerable.Range(0, _w.Period.Months).Select(i => _w.Period.Start.AddMonths(i)).SelectMany(m => Board.Returns(_w.Filer, m).Where(r => r.Ret is ReturnType.Gstr1 or ReturnType.Iff).Select(r => (r.Ret, m, book.DueDate(r.Ret, _w.Filer, m, _w.Client.StateCode).Date, r.Optional, returns.FirstOrDefault(x => x.Return == r.Ret && x.Month == m)))).ToList();
         var files = await Imports.CurrentAsync(Id); var finds = await Works.FindingsAsync(Id); var two = await Recon.MatchesAsync(Id, PortalSource.Gstr2b); var ims = (await Recon.MatchesAsync(Id, PortalSource.Ims)).Where(m => m.PortalDocId is not null).ToList(); var dec = await Recon.ImsDecisionsAsync(Id);
         _lines = await Recon.LinesAsync(Id); _status = Register.Status(_lines, two, finds);
         var books = files.Where(b => b.Kind is FileKind.PurchaseSheet or FileKind.TallyXml).ToList();

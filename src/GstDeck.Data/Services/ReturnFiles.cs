@@ -32,11 +32,32 @@ public sealed class ReturnFiles(IDbContextFactory<AppDb> dbf, IEnumerable<IRetur
 
     public bool CanMake(FilingRoute route, ReturnType ret, string variant = "") => _makers.ContainsKey((route, ret, variant));
 
+    /// <summary>The files that a download would give now, or in words why there are none. For the screen, so nothing is recorded.</summary>
+    public async Task<(IReadOnlyList<(string Name, long Size)> Files, string Problem)> PreviewAsync(int workspaceId, ReturnType ret, DateOnly month, string variant = "", CancellationToken ct = default)
+    {
+        await using var db = await dbf.CreateDbContextAsync(ct);
+        try { return ((await MakeAsync(db, workspaceId, ret, month, variant, ct)).Files.Select(f => (f.Name, f.Bytes.LongLength)).ToList(), ""); }
+        catch (UserException e) { return ([], e.Message); }
+    }
+
     /// <summary>One file as it is, or a zip when there are several.</summary>
     public async Task<ReturnFile> CreateAsync(int workspaceId, ReturnType ret, DateOnly month, Actor who, string variant = "", CancellationToken ct = default)
     {
         who.Need(who.CanWork || who.CanReview, "make return files");
         await using var db = await dbf.CreateDbContextAsync(ct);
+        var (client, route, files) = await MakeAsync(db, workspaceId, ret, month, variant, ct);
+        db.Log(who, "Return file made", $"{Name(ret)} for {month:MMM yyyy}, for {(route == FilingRoute.TallyPrime ? "TallyPrime" : "the GST portal")}: {string.Join(", ", files.Select(f => f.Name))}", client.Id, workspaceId);
+        await db.SaveChangesAsync(ct);
+        if (files.Count == 1) return files[0];
+
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var f in files) { using var s = zip.CreateEntry(f.Name).Open(); s.Write(f.Bytes); }
+        return new($"{ExportService.SafeName(client.Name)} {Name(ret)} {month:yyyy-MM} {Name(route)}.zip", "application/zip", ms.ToArray());
+    }
+
+    private async Task<(Client Client, FilingRoute Route, IReadOnlyList<ReturnFile> Files)> MakeAsync(AppDb db, int workspaceId, ReturnType ret, DateOnly month, string variant, CancellationToken ct)
+    {
         var w = await db.Workspaces.AsNoTracking().Include(x => x.Client).FirstOrDefaultAsync(x => x.Id == workspaceId, ct) ?? throw new UserException("This period no longer exists.");
         month = new DateOnly(month.Year, month.Month, 1);
         var route = w.Client.FilingRoute; var where = route == FilingRoute.TallyPrime ? "TallyPrime" : "the GST portal";
@@ -50,14 +71,7 @@ public sealed class ReturnFiles(IDbContextFactory<AppDb> dbf, IEnumerable<IRetur
         if (route == FilingRoute.TallyPrime && sales.Route != route) throw new UserException("This return was approved for the GST portal, and the client's filing route was changed after that. Ask the reviewer to open it again, so that it can be compared with TallyPrime.");
         var files = await maker.MakeAsync(new(w.Client, w.Id, w.Period, ret, month, sales), ct);
         if (files.Count == 0) throw new UserException($"There is nothing to put in a {Name(ret)} file for {month:MMM yyyy}.");
-        db.Log(who, "Return file made", $"{Name(ret)} for {month:MMM yyyy}, for {where}: {string.Join(", ", files.Select(f => f.Name))}", w.ClientId, w.Id);
-        await db.SaveChangesAsync(ct);
-        if (files.Count == 1) return files[0];
-
-        using var ms = new MemoryStream();
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
-            foreach (var f in files) { using var s = zip.CreateEntry(f.Name).Open(); s.Write(f.Bytes); }
-        return new($"{ExportService.SafeName(w.Client.Name)} {Name(ret)} {month:yyyy-MM} {Name(route)}.zip", "application/zip", ms.ToArray());
+        return (w.Client, route, files);
     }
 
     /// <summary>A file name that every program takes: no spaces or special letters.</summary>

@@ -1,0 +1,24 @@
+@* Asks what each column of a client's file is. The same card for purchases and for sales. *@
+@typeparam TMap where TMap : ColumnMapping<TField>, new()
+@typeparam TField where TField : struct, Enum
+<div class="card"><h2>What is in each column?</h2><p class="lead">@(Saved ? "Your saved choices for this client are filled in. Check them and import." : "The app guessed from the headings. Check each one against the examples. Your choices are remembered for this client.")</p>
+    <div class="bar">@if (Sheets.Count > 1) { <label>Sheet<select value="@Map.Sheet" @onchange="e => Remap((string)e.Value!, 1)">@foreach (var s in Sheets) { <option>@s.Name</option> }</select></label> }<label>Headings are in row<input type="number" min="1" max="50" value="@Map.HeaderRow" @onchange='e => { if (int.TryParse($"{e.Value}", out var n) && n is > 0 and <= 50) _ = Remap(Map.Sheet, n); }' /></label></div>
+    @{ var sheet = Sheets.First(s => s.Name == Map.Sheet); var heads = Headings.Of(sheet, Map.HeaderRow); var problems = Problems(Map); }
+    <div class="scroll"><table><thead><tr><th>Heading in the file</th><th>Examples</th><th>This column is</th></tr></thead><tbody>
+        @for (var i = 0; i < heads.Count; i++) { var n = i; var h = heads[n]; var f = Map.Columns.GetValueOrDefault(h); <tr class="@(Headings.Used(f) ? "" : "open-row")"><td><b>@h</b></td><td class="muted">@string.Join("   |   ", sheet.Rows.Skip(Map.HeaderRow).Take(60).Select(r => n < r.Length ? Cells.Text(r[n]) : "").Where(t => t.Length > 0).Distinct().Take(3))</td>
+            <td><select value="@f" @onchange="e => Set(h, Enum.Parse<TField>((string)e.Value!))" aria-label="@($"What is {h}?")">@foreach (var p in Enum.GetValues<TField>()) { <option value="@p">@(Convert.ToInt32(p) == 0 ? "Not sure / not needed" : Label(p))</option> }</select></td></tr> }</tbody></table></div>
+    <p class="muted">@Hint</p>
+    @if (problems.Count > 0) { <div class="alert warn"><ul>@foreach (var p in problems) { <li>@p</li> }</ul></div> }
+    @ChildContent
+    <div class="bar"><button class="main" disabled="@(Busy || problems.Count > 0)" @onclick="OnImport">@(Busy ? "Importing…" : Button)</button><button @onclick="OnCancel">Cancel</button></div></div>
+@code {
+    [Parameter, EditorRequired] public List<Sheet> Sheets { get; set; } = []; [Parameter, EditorRequired] public TMap Map { get; set; } = default!; [Parameter] public EventCallback<TMap> MapChanged { get; set; }
+    /// <summary>The choices come from the last import of this client.</summary>
+    [Parameter] public bool Saved { get; set; }
+    [Parameter, EditorRequired] public Func<TMap, List<string>, TMap> Fill { get; set; } = default!; [Parameter, EditorRequired] public Func<TMap, List<string>> Problems { get; set; } = default!; [Parameter, EditorRequired] public Func<TField, string> Label { get; set; } = default!;
+    [Parameter] public string Hint { get; set; } = ""; [Parameter] public string Button { get; set; } = "Import"; [Parameter] public bool Busy { get; set; } [Parameter] public EventCallback OnImport { get; set; } [Parameter] public EventCallback OnCancel { get; set; }
+    /// <summary>More questions about the same file.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private Task Remap(string sheet, int row) => MapChanged.InvokeAsync(Fill(new() { Sheet = sheet, HeaderRow = row }, Headings.Of(Sheets.First(x => x.Name == sheet), row)));
+    private Task Set(string head, TField field) { Map.Columns[head] = field; return MapChanged.InvokeAsync(Map); }
+}

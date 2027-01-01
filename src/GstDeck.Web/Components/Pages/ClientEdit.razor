@@ -18,7 +18,11 @@ else
         <label>Assigned staff<select @bind="_c.AssignedToId"><option value="">Nobody</option>@foreach (var u in _users.Where(u => u.Active || u.Id == _c.AssignedToId)) { <option value="@u.Id">@u.Name</option> }</select></label>
         <div class="wide" role="radiogroup" aria-labelledby="route"><b id="route">How will this client's <Term Name="GSTR-1" /> be prepared?</b>
             <div class="picks">@foreach (var (r, say) in Guide.Routes) { <label class="pick @(_c.FilingRoute == r ? "on" : "")"><input type="radio" name="route" checked="@(_c.FilingRoute == r)" @onchange="() => _c.FilingRoute = r" /><span><b>@ReturnFiles.Name(r)</b>@say</span></label> }</div>
-            <span class="hint">These files come with the sales stage. Until then this choice is only remembered. It does not change the purchase work, and the client may send Tally or Excel files either way. The app never signs in, files or sends anything.</span></div>
+            <span class="hint">The client may send Tally or Excel files either way. The app never signs in, files or sends anything.</span></div>
+        <div class="wide"><b>For the sales</b><br />
+            <label class="line"><input type="checkbox" @bind="_c.LargeTurnover" /> Turnover was above Rs 5 crore last year</label>
+            <label class="line"><input type="checkbox" @bind="_c.MakesEInvoices" /><span>Makes <Term Name="E-invoice" Text="e-invoices" /></span></label>
+            <span class="hint">Above Rs 5 crore, the portal wants HSN codes of 6 digits instead of 4. For a client who makes e-invoices, the app asks for the portal's list, so that no sale is reported twice.</span></div>
         <label class="wide">Notes<textarea rows="2" @bind="_c.Notes"></textarea></label>
         @if (Id != 0 && Me.IsAdmin) { <label class="line"><input type="checkbox" @bind="_c.IsActive" /> Active client</label> }
     </div>

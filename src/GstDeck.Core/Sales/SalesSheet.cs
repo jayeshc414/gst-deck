@@ -139,7 +139,10 @@ public static class SalesSheet
         var heads = Headings.Of(sheet, map.HeaderRow);
         var date = heads.FindIndex(h => map.Columns.GetValueOrDefault(h) == SalesField.Date);
         var value = Enumerable.Range(0, heads.Count).Where(i => ValueFields.Contains(map.Columns.GetValueOrDefault(heads[i]))).ToList();
-        return sheet.Rows.Skip(map.HeaderRow).Where(r => value.Any(i => i < r.Length && Cells.TryAmount(r[i], out var a) && a != 0))
+        // A row without number, date and GSTIN is a total. "Total" can stand in the column of the number.
+        var names = Enumerable.Range(0, heads.Count).Where(i => map.Columns.GetValueOrDefault(heads[i]) is SalesField.Number or SalesField.Date or SalesField.BuyerGstin).ToList();
+        bool IsTotal(object?[] r) => r.Any(c => Cells.SaysTotal(Cells.Text(c))) && names.All(i => i >= r.Length || Cells.Text(r[i]) is var t && (t.Length == 0 || Cells.SaysTotal(t)));
+        return sheet.Rows.Skip(map.HeaderRow).Where(r => !IsTotal(r) && value.Any(i => i < r.Length && Cells.TryAmount(r[i], out var a) && a != 0))
             .GroupBy(r => date >= 0 && date < r.Length && Cells.Date(r[date]) is { } d ? new DateOnly(d.Year, d.Month, 1) : (DateOnly?)null)
             .Select(g => (g.Key, g.Count())).OrderBy(g => g.Key is null).ThenBy(g => g.Key).ToList();
     }
@@ -199,7 +202,7 @@ public static class SalesSheet
                 else if (!Headings.Used(f) && Headings.LooksTax(heads[k]) && Cells.TryAmount(row[k], out var a)) otherTax[k] += Math.Abs(a);
             }
             // A total row has amounts but nothing that says what they are.
-            var number = T(SalesField.Number); var gstin = Gstin.Clean(T(SalesField.BuyerGstin));
+            var number = Cells.SaysTotal(T(SalesField.Number)) ? "" : T(SalesField.Number); var gstin = Gstin.Clean(T(SalesField.BuyerGstin));
             var says = new[] { SalesField.BuyerName, SalesField.Date, SalesField.PlaceOfSupply, SalesField.Rate, SalesField.Hsn, SalesField.Item, SalesField.DocType, SalesField.Ledger }.Count(f => T(f).Length > 0);
             if (number.Length + gstin.Length == 0 && (says == 0 || says == 1 && row.Any(c => Cells.Text(c).Contains("total", StringComparison.OrdinalIgnoreCase))))
             {
