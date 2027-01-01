@@ -47,7 +47,6 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **The optional monthly file (IFF) holds whole documents.** Exempt items on them wait for the quarter's return, because the monthly file has no table for them.
 - **E-invoices are compared, not imported twice.** Only documents that the portal already has with the same details stay out of the file.
 - **The books are compared by number**, then by a number written in another way, then by buyer, date and amounts. Each result says why.
-
 - **A changed answer or a changed client is checked again at once**, in every month that is still open. Approved months stay as they were approved.
 
 Not covered yet, and done on the portal:

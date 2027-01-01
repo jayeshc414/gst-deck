@@ -22,12 +22,12 @@
     }
     private Task Save() { var all = new Answers(); foreach (var (name, a) in _answers) all[name] = (a.Use, a.Head, a.Rate); return OnSave.InvokeAsync(all); }
 
-    private static readonly (LedgerUse Use, string Name, string Say)[] Uses =
+    private static readonly (LedgerUse Use, string Say)[] Uses =
     [
-        (LedgerUse.Input, "Input tax", "GST paid on purchases, which the client claims"), (LedgerUse.Output, "Output tax", "GST charged on sales"), (LedgerUse.Both, "Both in one ledger", "Purchases and sales use the same ledger"),
-        (LedgerUse.ReverseCharge, "Reverse charge input", "Input tax on RCM purchases"), (LedgerUse.Import, "Import input", "IGST paid to customs"), (LedgerUse.Ignore, "Not GST", "Has nothing to do with GST input or output"),
+        (LedgerUse.Input, "GST paid on purchases, which the client claims"), (LedgerUse.Output, "GST charged on sales"), (LedgerUse.Both, "Purchases and sales use the same ledger"),
+        (LedgerUse.ReverseCharge, "Input tax on RCM purchases"), (LedgerUse.Import, "IGST paid to customs"), (LedgerUse.Ignore, "Has nothing to do with GST input or output"),
     ];
     private RenderFragment<LedgerUsage> One => l => @<div class="item">@{ var a = _answers[l.Name]; }<div class="item-top"><div><h3>@l.Name</h3><p class="muted">In group @l.Group. @l.Hint</p></div><div class="amt">@Show.Money(l.Debit)<div class="muted">debit, and @Show.Money(l.Credit) credit</div></div></div>
-        <div class="picks">@foreach (var (use, name, say) in Uses) { <label class="pick @(a.Use == use ? "on" : "")"><input type="radio" name="@("use-" + l.Name)" checked="@(a.Use == use)" @onchange="() => a.Use = use" /><span><b>@name</b>@say</span></label> }</div>
+        <div class="picks">@foreach (var (use, say) in Uses) { <label class="pick @(a.Use == use ? "on" : "")"><input type="radio" name="@("use-" + l.Name)" checked="@(a.Use == use)" @onchange="() => a.Use = use" /><span><b>@LedgerRules.Name(use)</b>@say</span></label> }</div>
         @if (a.Use is LedgerUse.Input or LedgerUse.Output or LedgerUse.Both or LedgerUse.ReverseCharge or LedgerUse.Import) { <div class="bar"><label>Tax<select @bind="a.Head"><option value="">Choose</option><option value="@TaxHead.Cgst">CGST</option><option value="@TaxHead.Sgst">SGST / UTGST</option><option value="@TaxHead.Igst">IGST</option><option value="@TaxHead.Cess">Cess</option></select></label><label>Full GST rate %<input type="number" step="0.01" min="0" max="100" @bind="a.Rate" /></label><span class="muted">For CGST 9%, the full rate is 18. Leave it blank if the ledger holds several rates.</span></div> }</div>;
 }

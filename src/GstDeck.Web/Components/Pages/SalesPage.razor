@@ -92,12 +92,12 @@
         _due = Due(at.Return, at.Month);
         var months = Enumerable.Range(0, w.Period.Months).Select(i => w.Period.Start.AddMonths(i)).ToList();
         _slots = months.SelectMany(m => Board.Returns(w.Filer, m).Where(x => x.Ret is ReturnType.Gstr1 or ReturnType.Iff).Select(x => (m, Due(x.Ret, m), _returns.FirstOrDefault(y => y.Return == x.Ret && y.Month == m)))).ToList();
-        Plan(s);
+        Plan(s, (await Works.FilingsAsync(w)).Any(f => f.Return == ReturnType.Gstr3b) ? "GSTR-3B is filed too." : w.Stage == Stage.Reviewed ? "GSTR-3B can now be filed." : "GSTR-3B can be filed when the purchases are approved.");
         (_w, _s) = (w, s);
         StateHasChanged();
     }
 
-    private void Plan(SalesState s)
+    private void Plan(SalesState s, string after)
     {
         var (v, r, d) = (s.View, s.View.Return, s.Data); var route = v.Client.FilingRoute; var name = ReturnFiles.Name(r.Return);
         var sales = v.Batches.Where(b => b.Kind is FileKind.SalesSheet or FileKind.SalesTally).ToList(); var none = v.Months.Where(m => !sales.Any(b => b.Month == m)).ToList();
@@ -106,7 +106,7 @@
         var stops = s.Findings.Where(f => f.IsStop && f.Code != "LEDGER_HEAD").ToList(); var ask = s.Findings.Where(f => f.NeedsDecision && !f.IsStop).ToList(); var follow = s.Findings.Count(f => f.Decision == Decision.FollowUp);
         var compare = v.BooksMissing || v.EInvoicesMissing.Count > 0; var documents = v.Work.Docs.Count + v.Work.LeftOut.Count;
         static string S(int n) => n == 1 ? "" : "s";
-        _next = r.Stage == Stage.Reviewed && v.Filed is { } f ? new($"{name} is filed", $"Filed on {Show.Date(f.FiledOn)} with ARN {f.Arn}. {(r.IsIff ? "The quarter's GSTR-1 does not repeat these sales." : "GSTR-3B can now be filed, when the purchases are approved too.")}", "See the filing", "file")
+        _next = r.Stage == Stage.Reviewed && v.Filed is { } f ? new($"{name} is filed", $"Filed on {Show.Date(f.FiledOn)} with ARN {f.Arn}. {(r.IsIff ? "The quarter's GSTR-1 does not repeat these sales." : after)}", "See the filing", "file")
             : r.Stage == Stage.Reviewed ? new(d.Totals.Count == 0 && r.IsIff ? "Nothing to file" : $"File {name}", route == FilingRoute.TallyPrime ? "The sales are approved. Bring TallyPrime up to date, compare the totals, file, and record the ARN." : "The sales are approved. Download the file, upload it to the portal, compare the totals, file it, and record the ARN.", "Go to the files", "file")
             : r.Stage == Stage.InReview ? new("A reviewer needs to check this", "The reviewer writes a remark on every open question, then approves the return or sends it back.", "Open the review", "review")
             : !imported ? new($"Import the sales{(none.Count < v.Months.Count() ? $" of {string.Join(", ", none.Select(Show.Month))}" : "")}", "Bring in the client's sales from Tally, Excel or CSV. If there were none, say so.", "Import sales", "import")

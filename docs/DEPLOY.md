@@ -88,7 +88,7 @@ These limits are from [Render's page on the free plan](https://render.com/docs/f
 
 ## What was checked
 
-- The same container was built and run with the limits of the free plan: a tenth of a processor and 512 MB. It answered after about 8 seconds and used about 130 MB. `tools/check-demo.sh` repeats this, and GitHub runs it on every push.
+- The same container was built and run with the limits of the free plan: a tenth of a processor and 512 MB. It answered after about 8 seconds. A month of sales was then done in it, from the import to the recorded filing, and it used about 135 MB. `tools/check-demo.sh` repeats the start and a few downloads, and GitHub runs it on every push.
 - A browser went through the demo in all three roles, on a computer screen and a phone screen.
 
 Not checked, because it needs your account: **Render itself**. The names of its buttons come from its documents on 1 January 2027 and may differ a little. Those documents list Singapore as a region, but do not say that free services can run there.

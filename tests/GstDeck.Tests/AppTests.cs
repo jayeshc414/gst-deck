@@ -217,7 +217,8 @@ public class MonthTests
         await Assert.ThrowsAsync<UserException>(() => works.ApproveAsync(w, "", app.Admin)); // the admin sent it
         await works.ApproveAsync(w, "", app.Reviewer); Assert.Equal(Stage.Reviewed, (await works.GetAsync(w))!.Stage);
         await Assert.ThrowsAsync<UserException>(() => works.SendBackAsync(w, "", app.Reviewer)); await works.SendBackAsync(w, "Supplier replied", app.Reviewer); Assert.Equal(Stage.Working, (await works.GetAsync(w))!.Stage);
-        var log = (await works.AuditAsync(null, w, "", 500)).Select(a => a.UserName).Distinct().ToList(); Assert.Contains("Staff Person", log); Assert.Contains("Reviewer Person", log);
+        var said = await works.AuditAsync(null, w, "", 500); var log = said.Select(a => a.UserName).Distinct().ToList(); Assert.Contains("Staff Person", log); Assert.Contains("Reviewer Person", log);
+        Assert.Contains(said, a => a is { Action: "Ledger classified", Details: "CGST 9%: Input tax, CGST, 18%" }); // in plain words
     }
 
     [Fact]

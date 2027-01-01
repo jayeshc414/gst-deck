@@ -125,8 +125,18 @@ public class DemoDataTests
         Assert.All(await app.ListAsync(db => db.Clients), c => { Assert.StartsWith("Sample ", c.Name); Assert.Equal("ZZZZZ", c.Gstin[2..7]); });
         Assert.All(await app.ListAsync(db => db.Lines), l => { Assert.True(l.SupplierGstin.Length == 0 || l.SupplierGstin[2..7] == "ZZZZZ", l.SupplierGstin); });
         Assert.All(await app.ListAsync(db => db.SalesRows), r => { Assert.True(r.BuyerGstin.Length == 0 || r.BuyerGstin[2..7] == "ZZZZZ", r.BuyerGstin); });
-        var history = (await app.ListAsync(db => db.Audit.OrderBy(a => a.Id))).Select(a => a.At).ToList();
+        var said = await app.ListAsync(db => db.Audit.OrderBy(a => a.Id)); var history = said.Select(a => a.At).ToList();
         Assert.Equal(history.Order(), history); Assert.True(DateOnly.FromDateTime(Clock.Local(history[^1])) < Clock.Today); Assert.True(history[^1] < Clock.Now);
+        Assert.All(said, a => Assert.DoesNotMatch(@"\b(?!TallyPrime\b)[A-Z][a-z]+[A-Z][a-z]+\b", $"{a.Action} {a.Details}")); // plain words, no names from the code
+    }
+
+    [Fact]
+    public async Task A_period_knows_what_was_filed_for_it()
+    {
+        using var app = await DemoApp.StartAsync(); var works = app.Get<WorkService>();
+        async Task<string> Of(string client, string period) => string.Join(", ", (await works.FilingsAsync(await app.WorkAsync(client, period))).OrderBy(f => f.Month).ThenBy(f => f.Return).Select(f => $"{f.Return} {f.Month:MM}"));
+        Assert.Equal("Gstr1 10, Gstr3b 10", await Of("Sample Textiles", "2026-10")); Assert.Equal("Gstr1 10", await Of("Sample Pharma", "2026-10")); Assert.Equal("", await Of("Sample Traders", "2026-10"));
+        Assert.Equal("Pmt06 07, Pmt06 08, Gstr1 09, Gstr3b 09", await Of("Sample Stationers", "2026-07_2026-09"));
     }
 
     [Fact]

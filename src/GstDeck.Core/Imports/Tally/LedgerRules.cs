@@ -24,6 +24,9 @@ public sealed record LedgerClass(LedgerUse Use, TaxHead? Head, decimal? Rate, st
 
 public static partial class LedgerRules
 {
+    /// <summary>What people read on the screens and in the history.</summary>
+    public static string Name(LedgerUse u) => u switch { LedgerUse.Input => "Input tax", LedgerUse.Output => "Output tax", LedgerUse.Both => "Both in one ledger", LedgerUse.ReverseCharge => "Reverse charge input", LedgerUse.Import => "Import input", LedgerUse.Ignore => "Not GST", _ => "Not decided" };
+
     private const RegexOptions I = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     [GeneratedRegex(@"gst.*(payable|adjust|set.?off|control|credit ledger|cash ledger)|electronic (credit|cash)|set.?off", I)] private static partial Regex ControlRx();
     [GeneratedRegex(@"output|out\s*put|payable|liabilit|\bsales?\b", I)] private static partial Regex OutputRx();

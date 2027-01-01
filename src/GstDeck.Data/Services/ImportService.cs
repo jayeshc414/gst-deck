@@ -176,7 +176,7 @@ public sealed class ImportService(IDbContextFactory<AppDb> dbf, DataPaths paths,
             if (a.Rate is < 0 or > 100) throw new UserException($"The rate for \"{ledger}\" is not valid.");
             if (m is null) db.LedgerMaps.Add(m = new LedgerMap { ClientId = w.ClientId, Ledger = ledger });
             (m.Use, m.Head, m.Rate, m.DecidedBy, m.DecidedAt) = (a.Use, head, a.Rate, who.Name, Clock.Now);
-            db.Log(who, "Ledger classified", $"{ledger}: {a.Use}{(head is null ? "" : $", {head}")}{(a.Rate is null ? "" : $", {a.Rate:0.##}%")}", w.ClientId, w.Id);
+            db.Log(who, "Ledger classified", $"{ledger}: {LedgerRules.Name(a.Use)}{(head is null ? "" : head == TaxHead.Cess ? ", cess" : $", {head}".ToUpperInvariant())}{(a.Rate is null ? "" : $", {a.Rate:0.##}%")}", w.ClientId, w.Id);
         }
         await db.SaveChangesAsync(ct);
     }

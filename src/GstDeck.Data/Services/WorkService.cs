@@ -54,6 +54,14 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
         return await db.Workspaces.AsNoTracking().Include(w => w.Client).ThenInclude(c => c.AssignedTo).FirstOrDefaultAsync(w => w.Id == id);
     }
 
+    /// <summary>What people recorded as filed for the months of a period.</summary>
+    public async Task<List<Filing>> FilingsAsync(Workspace w)
+    {
+        var (from, to) = (w.Start, w.Period.LastMonth);
+        await using var db = await dbf.CreateDbContextAsync();
+        return await db.Filings.AsNoTracking().Where(f => f.ClientId == w.ClientId && f.Month >= from && f.Month <= to).ToListAsync();
+    }
+
     public static void NeedOpen(Workspace w)
     {
         if (w.Stage == Stage.InReview) throw new UserException("This period is with the reviewer. Ask the reviewer to send it back before you change it.");
@@ -119,7 +127,7 @@ public sealed partial class WorkService(IDbContextFactory<AppDb> dbf, RuleServic
             if (action != ImsAction.NoAction && !m.Allowed.Split(',').Contains(action.ToString())) throw new UserException($"The portal does not allow \"{action}\" for {name}.");
             if (action == ImsAction.Reject && remark.Length == 0) throw new UserException("Write a remark to reject a record. Rejecting a genuine invoice loses the credit, and rejecting a credit note adds to the supplier's tax.");
             old.TryGetValue(m.Key, out var d);
-            db.Log(who, "IMS action decided", $"{name}: {d?.Action ?? ImsAction.NoAction} to {action}{(remark.Length > 0 ? $". {remark}" : "")}", w.ClientId, id);
+            db.Log(who, "IMS action decided", $"{name}: {ExportService.Act(d?.Action ?? ImsAction.NoAction)} to {ExportService.Act(action)}{(remark.Length > 0 ? $". {remark}" : "")}", w.ClientId, id);
             if (action == ImsAction.NoAction) { if (d is not null) db.ImsDecisions.Remove(d); continue; }
             if (d is null) db.ImsDecisions.Add(d = new ImsDecision { WorkspaceId = id, Key = m.Key });
             (d.Action, d.Remark, d.Fingerprint, d.DecidedBy, d.DecidedAt) = (action, remark, ReconService.Print(m.PortalDoc), who.Name, Clock.Now);
