@@ -32,7 +32,7 @@ The demo is GST Deck with a made-up firm, for showing it to people. It runs on [
 Choose **Staff**, **Reviewer** or **Admin**, and enter your `DEMO_PASSWORD`. All three have the same password.
 
 - The buttons at the top of every page change the role without a new sign-in.
-- On the status board, **New here? Try one of these** leads to a month to start, to decide, to approve and to look at.
+- On the status board, **New here? Try one of these** leads to six things to try: sales to do from the start, a GSTR-1 to approve, a file to download, purchases to do from the start, differences to decide and purchases to approve.
 - **Start over** puts the made-up data back for everyone who has the demo open.
 
 Send people the link and the password in two separate messages.

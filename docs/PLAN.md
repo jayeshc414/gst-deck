@@ -1,9 +1,16 @@
-# Plan: GST Deck, stage 1
+# Plan: GST Deck
 
 A GST compliance app for a firm that handles monthly GST for many clients.
-Stage 1 covers purchases, ITC and the status board. One office PC runs it; staff open it in a browser.
+One office PC runs it; staff open it in a browser.
 
-## Milestones
+| Stage | What | State |
+|---|---|---|
+| 1 | Purchases, ITC and the status board | Finished |
+| 2 | Sales and GSTR-1, on both filing routes | Finished. Not yet tried on the real portal or in a real TallyPrime |
+| 3 | Client messages and reminders | Not started |
+| 4 | GSTR-3B and payment | Not started |
+
+## Stage 1: milestones
 
 | # | Milestone | Done when |
 |---|---|---|
@@ -22,7 +29,30 @@ Added after them:
 - **HTTPS** on the office network, with a certificate that the app makes itself.
 - An **online demo** with made-up data only. [Put the demo online](DEPLOY.md) has the steps.
 
+## Stage 2: sales and GSTR-1
+
+| # | Part | Done when |
+|---|---|---|
+| 1 | **Import** from Excel, CSV and Tally, by month, with the client's columns remembered | Control totals prove that nothing was left out |
+| 2 | **Checks**: GSTIN, numbers, place of supply, tax type, rates, HSN, units, duplicates and missing numbers | The sample set gives its known answers |
+| 3 | **Comparison** with the books and with the portal's e-invoices | Every difference has its reason, and no e-invoice is reported twice |
+| 4 | **GSTR-1 tables** and the list of documents, monthly and quarterly, with the optional monthly file (IFF) | The totals are the ones worked out by hand |
+| 5 | **Review**, then the file for the client's filing route | The file adds up to the approved return |
+| 6 | **Filing record** with the portal's totals and the ARN | A difference needs a reason |
+
+[Filing routes](FILING-ROUTES.md) describes both files and what is not confirmed.
+
 ## Order of work for one client and month
+
+Sales come first, because GSTR-1 is due on the 11th:
+
+1. Import the sales. Correct the problems, and answer the questions.
+2. Compare them with the books, and with the e-invoices if the client makes them.
+3. Send GSTR-1 for review. The reviewer approves, with a remark on every question still open.
+4. Make the file for the portal or for TallyPrime. A person uploads or imports it, compares the totals and files.
+5. Record the filing with its ARN and the tax that the portal showed.
+
+Then the purchases:
 
 1. Import purchases (Excel, CSV or Tally XML). Classify any unknown tax ledger.
 2. Import the IMS file and match the books against it.
@@ -30,29 +60,17 @@ Added after them:
 4. Recompute GSTR-2B on the portal, download it, import it and match again.
 5. Decide the exceptions and eligibility flags.
 6. Send for review. The reviewer approves, with a remark on every exception still open.
-7. Record GSTR-1 and GSTR-3B with their ARN.
+7. Record GSTR-3B with its ARN.
 
 ## Later, not now
 
 | Stage | What | Place left for it |
 |---|---|---|
-| 2 | Sales and GSTR-1, on both filing routes | The route of each client, `IReturnFileMaker` for each route's files, `ReturnType.Gstr1` file folder, filings and due dates |
 | 3 | Client messages and reminders | Client contacts, pending list by due date, supplier follow-up list |
 | 4 | GSTR-3B and payment | `ReturnType.Gstr3b`, decisions stored per document, dated rules file |
 
-**Stage 2 makes GSTR-1 files for both routes**: the portal's JSON for clients on the GST portal route, and sales entries in XML for clients on the TallyPrime route. [Filing routes](FILING-ROUTES.md) has the format check, what could not be confirmed, and what each route needs before it starts.
-
-**Stage 2 is under way.** These parts are finished and tested, but have no screens yet, so neither the app nor the demo shows them:
-
-- Reading sales from Excel, CSV and Tally, with control totals.
-- The checks, the GSTR-1 tables and the document numbers.
-- The comparison with e-invoices and with the books.
-- The review, and the filing record with the portal's totals.
-
-Still to do: the files for both routes (the one for the portal is written but not tested), the sales screens, sample sales, and the sales part of the Excel workbook. After that, the demo gets sample sales too.
-
 Stage 4 is last because the 57th GST Council meeting (8 October 2026) recommended changes to how
 GSTR-3B is corrected, from the April 2027 return. They are recommendations, not yet law.
-The same recommendations touch GSTR-1, so stage 2 must check them too.
+The same recommendations touch GSTR-1, so its layout has to be checked again before April 2027.
 
 Not in this build: portal login, filing, OTP or any automatic sending.

@@ -48,7 +48,13 @@ What was chosen where the request left room, and why. Say so if one does not sui
 - **E-invoices are compared, not imported twice.** Only documents that the portal already has with the same details stay out of the file.
 - **The books are compared by number**, then by a number written in another way, then by buyer, date and amounts. Each result says why.
 
-Not covered yet, and done on the portal: corrections of earlier months (Tables 9A, 9C and 10), the 65% rate, IGST on sales within the state, and Table 15.
+- **A changed answer or a changed client is checked again at once**, in every month that is still open. Approved months stay as they were approved.
+
+Not covered yet, and done on the portal:
+
+- Corrections of earlier months (Tables 9A, 9C and 10).
+- The 65% rate, IGST on sales within the state, and Table 15.
+- The monthly limit for firms registered under Rule 14A or 14B. The portal [stops them](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) above Rs 2.5 lakh of tax on sales to registered buyers.
 
 ## Matching
 
@@ -64,19 +70,21 @@ Not covered yet, and done on the portal: corrections of earlier months (Tables 9
 - **Time limit**: bills of entry are left out, because section 16(4) speaks of invoices and debit notes. If the annual return was filed early, a person must check, since the app does not know that date.
 - Due dates follow the tax period. Rates, blocked credit and time limits follow the invoice date.
 
-## Filing routes, for the GSTR-1 stage
+## Filing routes
 
-[Filing routes](FILING-ROUTES.md) has the sources and the open points.
+[Filing routes](FILING-ROUTES.md) has the sources, what each file holds and the open points.
 
 - **Both routes are supported, and each client has one**: GST portal or TallyPrime. New clients, and clients from before this setting, start with the GST portal. A change is in the history.
 - **The route says where GSTR-1 is prepared, not what the client may send.** It changes nothing in the purchase work.
-- **Each route's files plug into one export layer.** Until they are built, the app says so and makes nothing.
-- **GST portal: the app will write the portal's own JSON**, not the offline tool's Excel sheet, because the tool runs only on Windows. The tool is used to check our file.
-- **TallyPrime: the app will write XML**, because every release can import it and the app already reads it.
-- **A TallyPrime file will hold only sales that are not in TallyPrime yet**, each with its own fixed ID, so that nothing is counted twice.
-- **E-invoices will be left alone in the portal file**, because the portal fills them in and a change clears their e-invoice number.
-- **GSTR-1 will get its own review.** It is due on the 11th, before the purchase review can end.
-- The app still never signs in, files or sends anything.
+- **GST portal: the app writes the portal's own JSON**, not the offline tool's Excel sheet, because the tool runs only on Windows.
+- **TallyPrime: the app writes XML**, because every release can import it and the app already reads it.
+- **A TallyPrime file holds only sales that are not in TallyPrime yet**, each with its own fixed ID, so that nothing is counted twice. That is why this route always needs a Tally export to compare with.
+- **A person chooses each account in TallyPrime once.** The app suggests a name only when a single one fits.
+- **What the app cannot write with all its details is listed for entry by hand**, with the reason. Half an entry would be worse than none.
+- **GSTR-1 has its own review.** It is due on the 11th, before the purchase review can end. The same rules apply: the sender cannot approve, and an open question needs a remark.
+- **A file comes only from the approved return**, and the app adds up its own file before anybody gets it.
+- **The portal's tax is typed in when a filing is recorded.** If it differs from the approval, a reason is needed.
+- **Filed sales are marked.** No later return can report them again.
 
 ## Rules not confirmed
 
@@ -89,16 +97,15 @@ These are marked in the app and in the rules file. A GST professional should che
 5. The ITC time limit for years before 2021-22.
 6. The portal's list of unit codes for the HSN summary. No official copy could be opened.
 
-These readings of GSTR-1 also need a check. The official help pages do not settle them:
+These readings of GSTR-1 also need a check. The official pages that could be read do not settle them:
 
 1. Exports and SEZ sales of exempt goods are listed in Tables 6A and 6B at 0%, not in Table 8.
 2. Table 7 always uses the type "Other than e-commerce". Sales through an operator are shown in Table 14.
-3. Advances in Table 11 are shown without the tax part.
-4. The quarter's return repeats the HSN and document lists of the two monthly files.
+3. The quarter's return repeats the HSN and document lists of the two monthly files.
 
 Some changes recommended by the 57th GST Council meeting (8 October 2026) are law now. Notifications [04/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._04_2026.pdf) and [05/2026](https://tutorial.gst.gov.in/einvoice/files/Notification_No._05_2026.pdf)-Central Tax were read, and they change no rule in the file. Rates of single items that changed from 1 November 2026 were not checked. The changes to GSTR-1, GSTR-3B and blocked credit are not law yet, so they are not in the rules.
 
-**The app does not check e-invoices.** From 1 January 2027, clients who must make e-invoices also need one for reverse charge purchases from unregistered suppliers and for import of services.
+**The app does not check e-invoices for purchases.** From 1 January 2027, clients who must make e-invoices also need one for reverse charge purchases from unregistered suppliers and for import of services.
 
 A deadline extension announced after 31 December 2026 needs a new rules file.
 
@@ -114,6 +121,7 @@ A deadline extension announced after 31 December 2026 needs a new rules file.
 - **SQL Server later**: the queries avoid SQLite-only features. It needs the provider line in `AppSetup.cs`, new migrations, and its own backup service behind `IBackupService`. It has not been tried.
 - Amounts are kept as exact decimals, never as floating point.
 - Tally XML is read as a stream. A test reads 60,000 vouchers within a memory limit.
+- **Large clients**: a month with 20,000 sales was tried on a computer with four processor cores. The import took 8 seconds, a page opened in 1 second and the Excel working took 5 seconds, with about 700 MB of memory.
 - **Before an app update changes the database, a copy of it is saved** and listed on the Backup page.
 
 ## Network
@@ -139,4 +147,4 @@ A deadline extension announced after 31 December 2026 needs a new rules file.
 
 ## Left for later
 
-Sales and GSTR-1 on both filing routes, client messages and reminders, then GSTR-3B and payment. [The plan](PLAN.md) shows the place kept for each.
+Client messages and reminders, then GSTR-3B and payment. [The plan](PLAN.md) shows the place kept for each.

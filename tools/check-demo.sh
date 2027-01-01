@@ -18,5 +18,6 @@ enter() { curl -s -o /dev/null -w '%{http_code}' -c "$jar" -b "$jar" --data-urle
 [ "$(enter wrong-password-1)" = 200 ]; ok "a wrong password is refused"
 [ "$(enter "$pass")" = 302 ]; [ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$at/clients")" = 200 ]; ok "the chosen password opens it"
 curl -fs -b "$jar" -o "$page" "$at/download/export/1"; [ "$(head -c 2 "$page")" = PK ]; ok "makes an Excel workbook of $(wc -c < "$page" | tr -d ' ') bytes"
+curl -fs -b "$jar" -o "$page" "$at/download/return/1/Gstr1/2026-09-01"; grep -q '^{"gstin":"[0-9]*ZZZZZ.*"b2b":' "$page"; ok "makes a GSTR-1 file of $(wc -c < "$page" | tr -d ' ') bytes"
 curl -s -D- -o /dev/null -H 'X-Forwarded-Proto: https' "$at/login" | grep -qi '^set-cookie:.*; secure'; ok "marks cookies as secure behind https"
 echo "uses $(docker stats --no-stream --format '{{.MemUsage}}' "$id")"

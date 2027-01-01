@@ -19,14 +19,14 @@
                 <a class="button main" href="@Download" download><Icon Name="down" Size="18" /> Download @(_files.Count > 1 ? $"the {_files.Count} files" : "the file")</a>
                 @if (_files.Count > 1) { <p class="muted">The portal takes only a limited number of rows in one file. Unpack the zip and upload the files one after the other, in the order of their numbers.</p> }
             }
-            @if (here > 0) { <div class="alert info" style="margin:.8rem 0 0">@(here == 1 ? "1 sale is" : $"{here:N0} sales are") not in the file, because the portal has @(here == 1 ? "it" : "them") from the e-invoice@(here == 1 ? "" : "s") already.</div> }</div>
+            @if (here > 0) { <div class="alert info" style="margin:.8rem 0 0">@(here == 1 ? "1 sale is" : $"{here:N0} sales are") not in the file, because the portal has @(here == 1 ? "it" : "them") from the e-invoice@(here == 1 ? "" : "s") already. @if (_files.Count > 0) { <text>The HSN list in the file counts @(here == 1 ? "it" : "them") too, so do not choose <b>IMPORT HSN DATA FROM E-INVOICES</b> on the portal. That would replace the list.</text> }</div> }</div>
         @if (_problem.Length == 0)
         {
             <div class="card read"><h2>@(++n). Upload it on the GST portal</h2><ol class="do">
                 <li>Sign in at <span class="mono">www.gst.gov.in</span>. Open <b>Services &gt; Returns &gt; Returns Dashboard</b>.</li>
                 <li>Choose the year <b>@Year(R.Month)</b>, the quarter and the month <b>@R.Month.ToString("MMMM", CultureInfo.InvariantCulture)</b>, then <b>SEARCH</b>.</li>
                 <li>In the tile <b>GSTR-1/IFF</b>, choose <b>PREPARE OFFLINE</b> and upload the file. The portal gives a reference ID.</li>
-                <li>Look again after some minutes. If the status is <b>Processed with Error</b>, open the error report. It names each sale that the portal refused, and why. Have the reviewer open this return again, correct those sales, and upload the new file. The same numbers replace the earlier ones.</li></ol>
+                <li>Look again after some minutes. If the status is <b>Processed with Error</b>, open the error report. It names each sale that the portal refused, and why. Have the reviewer open this return again, correct those sales, and upload the new file. The same numbers replace the earlier ones. What the new file no longer has stays on the portal, so delete it there.</li></ol>
                 <p class="muted">An upload is only a draft. Nothing is filed until somebody signs it on the portal.</p></div>
         }
     }

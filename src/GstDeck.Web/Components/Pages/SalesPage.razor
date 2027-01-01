@@ -20,6 +20,7 @@
         @foreach (var x in _slots)
         {
             @if (x.Return is { } there) { <a class="tile @(there.Id == r.Id ? "on" : "")" href="@Show.SalesUrl(Id, there.Id)" aria-current="@(there.Id == r.Id ? "true" : null)"><span class="label">@there.Label</span><span class="tag @(_filed.Contains(there.Id) ? "green" : Show.StageColour(there.Stage))">@(_filed.Contains(there.Id) ? "Filed" : Show.Stage(there.Stage))</span><span>@(there.IsIff ? "Sales to registered buyers" : "All sales of the quarter that are not reported yet")</span><span>Due @Show.Date(x.Due)</span></a> }
+            else if (_returns.Any(y => y.Return == ReturnType.Gstr1 && y.Stage >= Stage.InReview)) { <div class="tile"><span class="label">IFF for @Show.Month(x.Month)</span><span>Not used. The quarter's GSTR-1 has these sales.</span></div> }
             else { <div class="tile"><span class="label">IFF for @Show.Month(x.Month)</span><span>Optional: gives registered buyers their credit before the quarter ends. Due @Show.Date(x.Due)</span>@if (Me.CanWork) { <button class="small" style="margin-top:.4rem" disabled="@Busy" @onclick="() => Start(x.Month)">Start it</button> }</div> }
         }
     </div>
