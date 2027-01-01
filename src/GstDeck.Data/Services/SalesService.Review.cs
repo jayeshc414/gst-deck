@@ -229,7 +229,7 @@ public sealed partial class SalesService
         var w = v.Work; var tally = v.Client.FilingRoute == FilingRoute.TallyPrime; var fixes = v.Fixes.ToLookup(f => f.DocKey);
         var s = new SalesSnapshot
         {
-            Data = v.Data, Keys = w.Lines.Select(l => l.SourceKey).Distinct().ToList(), Compared = v.Compared,
+            Data = v.Data, Route = v.Client.FilingRoute, Keys = w.Lines.Select(l => l.SourceKey).Distinct().ToList(), Compared = v.Compared,
             LeftOut = w.LeftOut.Select(d => { var f = fixes[d.First.SourceKey].FirstOrDefault(f => f.Field == SalesFixField.LeaveOut); return new OutDoc(Words(d.First), d.Sum, f?.Remark ?? "", f?.By ?? ""); }).ToList(),
         };
         if (!tally) return s;

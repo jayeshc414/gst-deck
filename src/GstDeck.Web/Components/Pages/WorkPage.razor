@@ -5,7 +5,6 @@
 @inject ImportService Imports
 @inject ReconService Recon
 @inject RuleService Rules
-@inject ReturnFiles Files
 @inject NavigationManager Nav
 <PageTitle>@(_w is null ? "Month" : $"{_w.Client.Name}, {_w.Period.Label}") - GST Deck</PageTitle>
 @if (_w is null) { <p>@(_missing ? "This period does not exist." : "Loading…")</p> return; }
@@ -49,10 +48,9 @@
             <p><a href="/work/@Id/files">Files and history of this @(_w.Period.Months == 1 ? "month" : "quarter")</a></p></div>
             <div class="card"><h2><Term Name="GSTR-1" /> for sales</h2>
                 <ul class="steps">@foreach (var s in _sales) { <li><div><b>@ReturnFiles.Name(s.Ret) for @(s.Ret == ReturnType.Iff ? Show.Month(s.Month) : _w.Period.Label) is due on @Show.Date(s.Due)</b>@if (s.Optional) { <span class="muted">Optional.</span> }
-                    @if (Files.CanMake(_w.Client.FilingRoute, s.Ret)) { <a class="button small" href="/download/return/@Id/@s.Ret/@($"{s.Month:yyyy-MM-dd}")" target="_blank"><Icon Name="down" Size="16" /> Make the file</a> }</div></li> }</ul>
+                    </div></li> }</ul>
                 <p><Term Name="Filing route" />: <b>@ReturnFiles.Name(_w.Client.FilingRoute)</b>@if (Me.CanWork) { <text>&nbsp; <a href="/clients/@_w.ClientId">Change</a></text> }</p>
-                <p class="muted">@(!_sales.Any(s => Files.CanMake(_w.Client.FilingRoute, s.Ret)) ? "The app cannot make this file yet. It comes with the sales stage. Until then, prepare it as you do now, then record its ARN on the status board."
-                    : _w.Client.FilingRoute == FilingRoute.TallyPrime ? "Import the file into the client's TallyPrime, check it and prepare the return there." : "Upload the file on the GST portal, check it and file it there yourself.")</p></div></div></div>
+                <p class="muted">The screens for sales are still being built. Until they are here, prepare this return as you do now, then record its ARN on the status board.</p></div></div></div>
         break;
 }
 @code {

@@ -1,3 +1,4 @@
+using GstDeck.Core;
 using GstDeck.Data.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -15,8 +16,13 @@ public static class AppSetup
         s.AddDbContextFactory<AppDb>(o => o.UseSqlite($"Data Source={paths.Database}"));
         s.AddSingleton(Demo.Off).AddSingleton<SettingsService>().AddSingleton<RuleService>().AddSingleton<ClientService>().AddSingleton<ClientLocks>().AddSingleton<ReconService>().AddSingleton<ImportService>().AddSingleton<SalesService>()
             .AddSingleton<WorkService>().AddSingleton<Board>().AddSingleton<ExportService>().AddSingleton<UserService>().AddSingleton<IBackupService, SqliteBackupService>()
-            // Each filing route plugs in here, one line for each file it can make: .AddSingleton<IReturnFileMaker, TheNewMaker>(). The GSTR-1 ones come with the sales stage.
-            .AddSingleton<ReturnFiles>();
+            .AddSingleton<ReturnFiles>().AddSingleton<TallyEntryService>();
+        // Each filing route plugs in here, one line for each kind of file it can make.
+        foreach (var ret in new[] { ReturnType.Gstr1, ReturnType.Iff })
+        {
+            s.AddSingleton<IReturnFileMaker>(sp => new PortalSalesFile(ret, sp.GetRequiredService<RuleService>()));
+            s.AddSingleton<IReturnFileMaker>(sp => new TallySalesFile(ret, sp.GetRequiredService<TallyEntryService>()));
+        }
         return s.AddIdentityCore<AppUser>(o =>
         {
             o.Password.RequiredLength = 10; o.Password.RequireDigit = o.Password.RequireLowercase = o.Password.RequireUppercase = o.Password.RequireNonAlphanumeric = false;

@@ -39,7 +39,7 @@ internal sealed class GstFacts
     public string Hsn(DateOnly date) => On(_hsn, x => x.From, date)?.Code ?? "";
 }
 
-internal sealed record TallyLedger(string Parent, string Gstin, string DutyHead, string State = "", string Country = "", string Registration = "", GstFacts? Gst = null);
+internal sealed record TallyLedger(string Parent, string Gstin, string DutyHead, string State = "", string Country = "", string Registration = "", GstFacts? Gst = null, bool Billwise = false);
 internal sealed record TallyItem(string Parent, string Unit, GstFacts? Gst);
 /// <param name="Per">For a compound unit such as "Box of 12 Pcs": how many small units make one.</param>
 internal sealed record TallyUnit(string Code, string Big, decimal Per);
@@ -61,6 +61,9 @@ internal sealed class TallyMasters
     public Dictionary<string, TallyItem> Items { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, TallyUnit> Units { get; } = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _groups = new(StringComparer.Ordinal), _types = new(StringComparer.Ordinal);
+    /// <summary>How a voucher type numbers its entries: "Automatic", "Manual" or a mix.</summary>
+    public Dictionary<string, string> Numbering { get; } = new(StringComparer.Ordinal);
+    public IEnumerable<string> Types => _types.Keys;
     private readonly Dictionary<string, TallyItem> _itemGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string[]> _chains = new(StringComparer.Ordinal);
 
@@ -75,7 +78,7 @@ internal sealed class TallyMasters
             switch (n.Name)
             {
                 case "GROUP": m._groups[name] = n.Get("PARENT"); break;
-                case "VOUCHERTYPE": m._types[name] = n.Get("PARENT"); break;
+                case "VOUCHERTYPE": m._types[name] = n.Get("PARENT"); m.Numbering[name] = n.Deep("NUMBERINGMETHOD").LastOrDefault(x => x.Text.Length > 0)?.Text ?? ""; break;
                 case "SVCURRENTCOMPANY": if (m.Company.Length == 0) m.Company = n.Text; break;
                 case "COMPANY": if (m.CompanyGstin.Length == 0) m.CompanyGstin = Gstin.Clean(n.Deep("GSTIN").FirstOrDefault()?.Text); break;
                 case "STOCKGROUP": m._itemGroups[name] = new(n.Get("PARENT"), "", GstFacts.Of(n)); break;
@@ -90,7 +93,7 @@ internal sealed class TallyMasters
                     string Last(string tag) => n.Deep(tag).LastOrDefault(g => g.Text.Length > 0)?.Text ?? "";
                     if (gstin.Length == 0) gstin = Last("GSTIN");
                     m.Ledgers[name] = !sales ? new(n.Get("PARENT"), Gstin.Clean(gstin), n.Get("GSTDUTYHEAD")) : new(n.Get("PARENT"), Gstin.Clean(gstin), n.Get("GSTDUTYHEAD"),
-                        n.Get("LEDSTATENAME", "STATENAME") is { Length: > 0 } s ? s : Last("STATE"), n.Get("COUNTRYOFRESIDENCE", "COUNTRYNAME") is { Length: > 0 } c ? c : Last("COUNTRY"), Last("GSTREGISTRATIONTYPE"), GstFacts.Of(n));
+                        n.Get("LEDSTATENAME", "STATENAME") is { Length: > 0 } s ? s : Last("STATE"), n.Get("COUNTRYOFRESIDENCE", "COUNTRYNAME") is { Length: > 0 } c ? c : Last("COUNTRY"), Last("GSTREGISTRATIONTYPE"), GstFacts.Of(n), n.Get("ISBILLWISEON") == "Yes");
                     break;
             }
         }

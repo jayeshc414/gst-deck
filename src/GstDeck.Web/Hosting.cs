@@ -93,9 +93,9 @@ public static class Endpoints
             return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
         });
         // A return file by the client's filing route. A person uploads or imports it; the app sends nothing.
-        app.MapGet("/download/return/{id:int}/{ret}/{month}", async (int id, ReturnType ret, DateOnly month, HttpContext c, ReturnFiles files) =>
+        app.MapGet("/download/return/{id:int}/{ret}/{month}", async (int id, ReturnType ret, DateOnly month, string? kind, HttpContext c, ReturnFiles files) =>
         {
-            try { var f = await files.CreateAsync(id, ret, month, AppClaims.Actor(c.User), c.RequestAborted); return Results.File(f.Bytes, f.ContentType, f.Name); }
+            try { var f = await files.CreateAsync(id, ret, month, AppClaims.Actor(c.User), kind ?? "", c.RequestAborted); return Results.File(f.Bytes, f.ContentType, f.Name); }
             catch (UserException e) { return Results.Text(e.Message, statusCode: 400); }
         });
         app.MapGet("/download/rules/{id:int}", async (int id, RuleService rules) => (await rules.VersionsAsync()).FirstOrDefault(r => r.Id == id) is { } r ? Results.File(System.Text.Encoding.UTF8.GetBytes(r.Json), "application/json", $"gst-rules-{r.Version}.json") : Results.NotFound());

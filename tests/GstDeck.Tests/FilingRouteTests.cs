@@ -10,15 +10,22 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace GstDeck.Tests;
 
-/// <summary>The setting on each client, and the layer that both routes plug into. The real file makers come with the sales stage.</summary>
+/// <summary>The setting on each client, and the layer that both routes plug into.</summary>
 public class FilingRouteTests
 {
     private sealed class MadeUpMaker(FilingRoute route, ReturnType ret, params string[] names) : IReturnFileMaker
     {
         public FilingRoute Route => route;
         public ReturnType Return => ret;
+        public string Variant { get; init; } = "";
         public ReturnRequest? Asked { get; private set; }
         public Task<IReadOnlyList<ReturnFile>> MakeAsync(ReturnRequest request, CancellationToken ct = default) { Asked = request; return Task.FromResult<IReadOnlyList<ReturnFile>>([.. names.Select(n => new ReturnFile(n, "text/plain", Encoding.UTF8.GetBytes("in " + n)))]); }
+    }
+    /// <summary>A month without sales, sent by staff and approved by the reviewer.</summary>
+    private static async Task ApproveAsync(TestApp app, int w, ReturnType ret = ReturnType.Gstr1, DateOnly? month = null)
+    {
+        var s = app.Get<SalesService>(); var id = ret == ReturnType.Iff ? await s.StartIffAsync(w, month!.Value, app.Staff) : (await s.ReturnsAsync(w)).Single(r => r.Return == ret).Id;
+        await s.SetNoSalesAsync(id, "Closed for the holidays", app.Staff); await s.SubmitAsync(id, app.Staff); await s.ApproveAsync(id, "", app.Reviewer);
     }
     private static async Task SetAsync(TestApp app, FilingRoute route) { var s = app.Get<ClientService>(); var c = Assert.Single(await s.ListAsync()); c.FilingRoute = route; await s.SaveAsync(c, app.Staff); }
 
@@ -37,13 +44,17 @@ public class FilingRouteTests
     {
         var portal = new MadeUpMaker(FilingRoute.GstPortal, ReturnType.Gstr1, "gstr1.json"); var tally = new MadeUpMaker(FilingRoute.TallyPrime, ReturnType.Gstr1, "1 masters.xml", "2 vouchers.xml");
         using var app = new TestApp(portal, tally); await app.UsersAsync(); var w = await app.OpenAsync(); var files = app.Get<ReturnFiles>(); var oct = T.D(2026, 10, 1);
-        Assert.True(files.CanMake(FilingRoute.GstPortal, ReturnType.Gstr1)); Assert.True(files.CanMake(FilingRoute.TallyPrime, ReturnType.Gstr1)); Assert.False(files.CanMake(FilingRoute.TallyPrime, ReturnType.Iff));
+        Assert.True(files.CanMake(FilingRoute.GstPortal, ReturnType.Gstr1)); Assert.True(files.CanMake(FilingRoute.TallyPrime, ReturnType.Gstr1)); Assert.False(files.CanMake(FilingRoute.TallyPrime, ReturnType.Iff)); Assert.False(files.CanMake(FilingRoute.GstPortal, ReturnType.Gstr1, "other"));
+        Assert.Contains("not approved yet", await SalesDesk.RefusedAsync(() => files.CreateAsync(w, ReturnType.Gstr1, oct, app.Staff))); Assert.Null(portal.Asked); await ApproveAsync(app, w);
 
         var one = await files.CreateAsync(w, ReturnType.Gstr1, oct, app.Staff);
         Assert.Equal(("gstr1.json", "in gstr1.json"), (one.Name, Encoding.UTF8.GetString(one.Bytes))); Assert.Null(tally.Asked);
         Assert.Equal((w, "29ZZZZZ0001Z1ZL", ReturnType.Gstr1, oct, T.Oct), (portal.Asked!.WorkspaceId, portal.Asked.Client.Gstin, portal.Asked.Return, portal.Asked.Month, portal.Asked.Period));
 
-        await SetAsync(app, FilingRoute.TallyPrime); var two = await files.CreateAsync(w, ReturnType.Gstr1, oct, app.Reviewer);
+        // A route that changes after the approval needs a new one, because only for TallyPrime the app works out what the books lack.
+        await SetAsync(app, FilingRoute.TallyPrime); Assert.Contains("open it again", await SalesDesk.RefusedAsync(() => files.CreateAsync(w, ReturnType.Gstr1, oct, app.Staff))); Assert.Null(tally.Asked);
+        await app.Get<SalesService>().SendBackAsync((await app.Get<SalesService>().ReturnsAsync(w)).Single().Id, "The route is TallyPrime now", app.Reviewer); await ApproveAsync(app, w);
+        var two = await files.CreateAsync(w, ReturnType.Gstr1, oct, app.Reviewer);
         Assert.Equal(("Sample Client ZZ00 GSTR-1 2026-10 TallyPrime.zip", "application/zip"), (two.Name, two.ContentType));
         using var zip = new ZipArchive(new MemoryStream(two.Bytes)); Assert.Equal(["1 masters.xml", "2 vouchers.xml"], zip.Entries.Select(e => e.FullName)); // in the order of use
         var log = (await app.Get<WorkService>().AuditAsync(null, w, "", 500)).Where(a => a.Action == "Return file made").Select(a => (a.UserName, a.Details)).ToList();
@@ -53,20 +64,21 @@ public class FilingRouteTests
     [Fact]
     public async Task Download_needs_a_sign_in_and_shows_problems_in_plain_words()
     {
-        using var app = new TestApp(new MadeUpMaker(FilingRoute.TallyPrime, ReturnType.Gstr1, "sales.xml")); await app.UsersAsync(); var w = await app.OpenAsync(); var url = $"/download/return/{w}/Gstr1/2026-10-01";
+        using var app = new TestApp(new MadeUpMaker(FilingRoute.TallyPrime, ReturnType.Gstr1, "sales.xml"), new MadeUpMaker(FilingRoute.TallyPrime, ReturnType.Gstr1, "other.xml") { Variant = "other" }); await app.UsersAsync(); var w = await app.OpenAsync(); var url = $"/download/return/{w}/Gstr1/2026-10-01";
         Assert.Equal(HttpStatusCode.Redirect, (await app.CreateClient(TestApp.Secure()).GetAsync(url)).StatusCode);
         var c = await app.SignInAsync("admin"); var no = await c.GetAsync(url);
         Assert.Equal((HttpStatusCode.BadRequest, "text/plain"), (no.StatusCode, no.Content.Headers.ContentType!.MediaType)); Assert.Contains("cannot make a GSTR-1 file for the GST portal yet", await no.Content.ReadAsStringAsync());
-        await SetAsync(app, FilingRoute.TallyPrime); var yes = await c.GetAsync(url);
+        await SetAsync(app, FilingRoute.TallyPrime); await ApproveAsync(app, w); var yes = await c.GetAsync(url);
         Assert.Equal((HttpStatusCode.OK, "sales.xml"), (yes.StatusCode, yes.Content.Headers.ContentDisposition!.FileName)); Assert.Equal("in sales.xml", await yes.Content.ReadAsStringAsync());
+        Assert.Equal("other.xml", (await c.GetAsync(url + "?kind=other")).Content.Headers.ContentDisposition!.FileName); Assert.Equal(HttpStatusCode.BadRequest, (await c.GetAsync(url + "?kind=none")).StatusCode);
     }
 
-    [Theory] [InlineData(FilingRoute.GstPortal)] [InlineData(FilingRoute.TallyPrime)]
-    public async Task Until_a_route_is_built_the_app_says_so_and_makes_nothing(FilingRoute route)
+    [Fact]
+    public async Task The_files_of_later_stages_are_not_made_yet_and_the_app_says_so()
     {
-        using var app = new TestApp(); await app.UsersAsync(); var w = await app.OpenAsync(); await SetAsync(app, route); var files = app.Get<ReturnFiles>();
-        Assert.All(Enum.GetValues<ReturnType>(), r => Assert.False(files.CanMake(route, r)));
-        var e = await Assert.ThrowsAsync<UserException>(() => files.CreateAsync(w, ReturnType.Gstr1, T.D(2026, 10, 1), app.Staff)); Assert.Contains("sales stage", e.Message);
+        using var app = new TestApp(); await app.UsersAsync(); var w = await app.OpenAsync(); var files = app.Get<ReturnFiles>();
+        Assert.All(Enum.GetValues<FilingRoute>(), r => { Assert.True(files.CanMake(r, ReturnType.Gstr1)); Assert.True(files.CanMake(r, ReturnType.Iff)); Assert.False(files.CanMake(r, ReturnType.Gstr3b)); });
+        Assert.Contains("later stage", await SalesDesk.RefusedAsync(() => files.CreateAsync(w, ReturnType.Gstr3b, T.D(2026, 10, 1), app.Staff)));
         Assert.DoesNotContain(await app.Get<WorkService>().AuditAsync(null, w, "", 500), a => a.Action == "Return file made");
     }
 
@@ -75,7 +87,9 @@ public class FilingRouteTests
     {
         using var app = new TestApp(new MadeUpMaker(FilingRoute.GstPortal, ReturnType.Gstr1, "gstr1.json"), new MadeUpMaker(FilingRoute.GstPortal, ReturnType.Iff, "iff.json")); await app.UsersAsync();
         var files = app.Get<ReturnFiles>(); var q = await app.OpenAsync(month: 7, filer: FilerType.Quarterly);
-        Assert.Equal("iff.json", (await files.CreateAsync(q, ReturnType.Iff, T.D(2026, 8, 1), app.Staff)).Name); Assert.Equal("gstr1.json", (await files.CreateAsync(q, ReturnType.Gstr1, T.D(2026, 9, 1), app.Staff)).Name);
+        await ApproveAsync(app, q, ReturnType.Iff, T.D(2026, 8, 1)); Assert.Equal("iff.json", (await files.CreateAsync(q, ReturnType.Iff, T.D(2026, 8, 1), app.Staff)).Name);
+        await app.Get<WorkService>().RecordFilingAsync((await app.Get<WorkService>().GetAsync(q))!.ClientId, ReturnType.Iff, T.D(2026, 8, 1), T.D(2026, 9, 10), "AA290826000001Z", app.Staff, new());
+        await ApproveAsync(app, q); Assert.Equal("gstr1.json", (await files.CreateAsync(q, ReturnType.Gstr1, T.D(2026, 9, 1), app.Staff)).Name);
         foreach (var (r, m) in new[] { (ReturnType.Gstr1, 8), (ReturnType.Iff, 9), (ReturnType.Iff, 10), (ReturnType.Gstr2b, 9) }) await Assert.ThrowsAsync<UserException>(() => files.CreateAsync(q, r, T.D(2026, m, 1), app.Staff));
     }
 

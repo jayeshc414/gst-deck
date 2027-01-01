@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GstDeck.Tests;
 
@@ -22,7 +23,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     /// <summary>The day is fixed, so that the made-up month does not get too old for the rules. A test can move it.</summary>
     public TestApp(params IReturnFileMaker[] makers) { this.makers = makers; Clock.Pretend = T.D(2026, 12, 31); }
     public string Folder { get; } = Directory.CreateTempSubdirectory("gstdeck-test").FullName;
-    protected override void ConfigureWebHost(IWebHostBuilder b) => b.UseSetting("DataFolder", Folder).UseEnvironment("Production").ConfigureTestServices(s => { foreach (var m in makers) s.AddSingleton(m); });
+    protected override void ConfigureWebHost(IWebHostBuilder b) => b.UseSetting("DataFolder", Folder).UseEnvironment("Production").ConfigureTestServices(s => { if (makers.Length > 0) s.RemoveAll<IReturnFileMaker>(); foreach (var m in makers) s.AddSingleton(m); });
     public S Get<S>() where S : notnull => Services.GetRequiredService<S>();
     public Actor Admin = default!, Staff = default!, Reviewer = default!;
     public const string Password = "made-up-pass-1";

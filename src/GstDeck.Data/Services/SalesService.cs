@@ -74,6 +74,8 @@ public sealed record OutDoc(string Document, SaleSum Sum, string Remark, string 
 public sealed class SalesSnapshot
 {
     public Gstr1Data Data { get; set; } = new();
+    /// <summary>The client's filing route at that time. Only for TallyPrime it is worked out what the books lack.</summary>
+    public FilingRoute Route { get; set; }
     /// <summary>All documents in the return, also those that are only reported as totals.</summary>
     public List<string> Keys { get; set; } = [];
     public List<OutDoc> LeftOut { get; set; } = [];
