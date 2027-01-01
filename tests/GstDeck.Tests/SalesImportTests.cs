@@ -85,9 +85,16 @@ public class SalesSheetTests
     public void A_wrong_total_in_the_file_is_reported() => Assert.Contains("own total", Read(Usual, ["A/2", "01-10-2026", "B", Buyer, "29", 1000, 90, 90, null, 1180], ["", "", "", "", "", 1100, 90, 90, null, 1280]).Warnings.Single());
 
     [Fact]
+    public void A_total_in_the_column_of_the_number_is_no_sale()
+    {
+        var r = Read(Usual, ["A/2", "01-10-2026", "B", Buyer, "29", 1000, 90, 90, null, 1180], ["Total", "", "", "", "", 1000, 90, 90, null, 1180]);
+        Assert.Equal("A/2", r.Lines.Single().Number); Assert.True(r.Totals.Balanced); Assert.Contains("1 total row", r.Totals.Rows.First().Why); Assert.Empty(r.Warnings);
+    }
+
+    [Fact]
     public void Months_in_a_file()
     {
-        List<Sheet> f = [new("S", [Usual, ["1", "05-09-2026", "", "", "", 5], ["2", "06-10-2026", "", "", "", 5], ["3", "07-10-2026", "", "", "", 5], ["4", "", "", "", "", 5], ["5", "08-10-2026", "", "", "", 0]])];
+        List<Sheet> f = [new("S", [Usual, ["1", "05-09-2026", "", "", "", 5], ["2", "06-10-2026", "", "", "", 5], ["3", "07-10-2026", "", "", "", 5], ["4", "", "", "", "", 5], ["5", "08-10-2026", "", "", "", 0], ["Grand Total", "", "", "", "", 20]])]; // the total stands in the column of the number
         Assert.Equal([(D(2026, 9, 1), 1), (D(2026, 10, 1), 2), (null, 1)], SalesSheet.Months(f, SalesSheet.Suggest(f, null)));
     }
 

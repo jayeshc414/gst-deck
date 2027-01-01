@@ -211,6 +211,7 @@ public class SheetTests
     }
     [Fact] public void Text_in_an_amount_stops_the_import() => Assert.Contains("Row 2, CGST", Assert.Throws<ImportException>(() => Read(Csv("Invoice No,Taxable Value,CGST,SGST\nA1,100,nine,9\n"))).Message);
     [Fact] public void A_wrong_total_row_is_reported() => Assert.Contains("own total", Assert.Single(Read(Csv("Invoice No,Party,CGST,SGST\nA1,S,9,9\nA2,S,9,9\n,Total,20,18\n")).Warnings));
+    [Fact] public void A_total_in_the_column_of_the_number_is_no_purchase() { var r = Read(Csv("Invoice No,Party,CGST,SGST\nA1,S,9,9\nA2,S,9,9\nTotal,,18,18\n")); Assert.Equal(2, r.Lines.Count); Assert.True(r.Totals.Balanced); Assert.Empty(r.Warnings); }
     [Fact] public void A_row_with_tax_but_no_number_is_kept() => Assert.Equal(2, Read(Csv("Invoice No,Party,CGST,SGST\nA1,S,9,9\n,Some supplier,9,9\n")).Lines.Count);
     [Fact]
     public void Credit_notes_with_plus_amounts_are_questioned()

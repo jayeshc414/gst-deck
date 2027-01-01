@@ -2,6 +2,7 @@ using GstDeck.Core;
 using GstDeck.Core.Imports;
 using GstDeck.Core.Sales;
 using GstDeck.Samples;
+using GstDeck.Web;
 using static GstDeck.Tests.T;
 
 namespace GstDeck.Tests;
@@ -191,6 +192,14 @@ public class SalesFixTests
 
 public class SalesCheckTests
 {
+    [Fact]
+    public void Every_problem_and_question_has_its_own_explanation()
+    {
+        var all = SalesCodes.AllStops.Concat(SalesCodes.AllQuestions).ToList(); var unknown = SalesGuide.For("something else"); Assert.Equal(all.Count, all.Distinct().Count());
+        Assert.All(all, c => { var h = SalesGuide.For(c); Assert.False(h == unknown, $"{c} has no explanation."); Assert.EndsWith(".", h.Why); Assert.EndsWith(".", h.Do); });
+        Assert.Equal(all.Count, all.Select(c => SalesGuide.For(c).Title).Distinct().Count());
+    }
+
     [Fact]
     public void A_clean_month_has_no_findings() => Assert.Empty(Sales.Check(Sales.Work(Sales.Setup(), Sales.Line("A/1", Sales.Near, 1000), Sales.Line("A/2", Sales.Far, 500), Sales.Line("A/3", "", 300), Sales.Note("C/1", Sales.Near, 100),
         Sales.Line("A/4", Sales.Zone, 100, also: l => l.Supply = SupplyKind.SezWithoutPayment), Sales.Line("E/1", "", 100, place: "96", also: l => { l.Supply = SupplyKind.ExportWithoutPayment; (l.PortCode, l.ShippingBillNo, l.ShippingBillDate) = ("INBLR4", "1234567", D(2026, 10, 6)); }), Sales.Line("A/5", "", 200, 0, also: l => l.Kind = TaxKind.NilRated))));

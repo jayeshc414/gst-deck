@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using GstDeck.Core;
 using GstDeck.Core.Checks;
@@ -268,6 +269,71 @@ public class SalesServiceTests
         await s.FixAsync(id, [(await s.ViewAsync(id)).Work.Docs.Single(d => d.First.Number == "A/2").First.SourceKey], SalesFixField.Date, "08-10-2026", "Date on the invoice", app.Staff);
         await desk.ConfirmAllAsync(id); await desk.ApproveAsync(id); var sent = SalesSnapshot.Of(await desk.ReturnAsync())!; Assert.Equal(["A/3"], sent.ForBooks.Select(l => l.Number));
         Assert.Equal(["Date: 06-10-2026 corrected to 08-10-2026", "HSN code 7318 instead of 73"], sent.ToCorrect.Select(x => x.Remark)); Assert.Equal((2, 3300m, 3000m), (sent.Compared.Single().Same, sent.Compared[0].Mine.Taxable, sent.Compared[0].Other.Taxable));
+    }
+
+    [Fact]
+    public async Task The_board_shows_how_far_the_sales_are()
+    {
+        var (app, desk) = await StartAsync(); using var _ = app; var s = desk.Service; var board = app.Get<Board>(); var id = await desk.IdAsync();
+        async Task<(Stage?, DateOnly?, int?, bool)> At() { var i = (await board.GetAsync(Oct)).Rows.Single().Sales!; return (i.Sales?.Stage, i.Sales?.DataReceivedOn, i.Sales?.Open, i.Filed is not null); }
+        Assert.Equal((Stage.NotStarted, null, 0, false), await At());
+
+        // The day the data came is typed, or comes by itself with the first file.
+        Assert.Contains("future", await SalesDesk.RefusedAsync(() => s.SetReceivedAsync(id, Clock.Today.AddDays(1), app.Staff))); await Assert.ThrowsAsync<UserException>(() => s.SetReceivedAsync(id, Nov, app.Reviewer));
+        await s.SetReceivedAsync(id, Nov, app.Staff); Assert.Equal((Stage.DataReceived, Nov, 0, false), await At());
+        await s.SetReceivedAsync(id, null, app.Staff); Assert.Equal((Stage.NotStarted, null, 0, false), await At());
+        await s.SetReceivedAsync(id, Nov, app.Staff); await desk.SheetAsync(Row("A/1", "05-10-2026", Sales.Near, 1000), Row("A/3", "07-10-2026", "", 300)); Assert.Equal((Stage.Working, Nov, 1, false), await At());
+
+        await s.SetNoBooksAsync(id, "none", app.Staff); var gap = Assert.Single(await desk.FindingsAsync()); Assert.Equal(("NUMBER_GAP", "A/2"), (gap.Code, gap.DocNo)); await s.DecideAsync(id, [gap.Id], Decision.FollowUp, "Asked the client", app.Staff);
+        Assert.Empty(await board.WaitingAsync()); await s.SubmitAsync(id, app.Staff); Assert.Equal((Stage.InReview, Nov, 1, false), await At()); Assert.Null(await s.ApprovedTaxAsync(id));
+        var wait = Assert.Single(await board.WaitingAsync()); Assert.Equal((desk.Work, id, "GSTR-1 for Oct 2026"), (wait.WorkspaceId, wait.SalesReturnId, wait.What));
+        Assert.Contains("with the reviewer", await SalesDesk.RefusedAsync(() => s.SetReceivedAsync(id, null, app.Staff)));
+        await s.ReviewerRemarkAsync(id, [gap.Id], "Fine", app.Reviewer); await s.ApproveAsync(id, "", app.Reviewer); Assert.Empty(await board.WaitingAsync()); Assert.Empty(await s.FiledAsync(desk.Work));
+        var tax = (await s.ApprovedTaxAsync(id))!.Value; Assert.Equal((0m, 117m, 117m), (tax.Igst, tax.Cgst, tax.Sgst));
+        await desk.FileAsync(ReturnType.Gstr1, Oct, tax); Assert.Equal((Stage.Reviewed, Nov, 1, true), await At()); Assert.Equal([id], await s.FiledAsync(desk.Work));
+    }
+
+    [Fact]
+    public async Task A_change_of_the_client_checks_open_returns_again()
+    {
+        var (app, desk) = await StartAsync(); using var _ = app; var clients = app.Get<ClientService>();
+        await desk.SheetAsync(Row("A/1", "05-10-2026", Sales.Near, 1000)); Assert.Empty(await desk.CodesAsync());
+        async Task Save(Action<Client> change) { var c = (await clients.GetAsync((await clients.ListAsync()).Single().Id))!; change(c); await clients.SaveAsync(c, app.Staff); }
+        await Save(c => c.LargeTurnover = true); Assert.Equal(["HSN_INVALID"], await desk.CodesAsync()); // a large firm needs six digits
+        await Save(c => { c.LargeTurnover = false; c.MakesEInvoices = true; }); var id = await desk.IdAsync(); Assert.Empty(await desk.CodesAsync()); Assert.Contains((await desk.Service.CheckReadyAsync(id)).Stops, x => x.Contains("e-invoice"));
+        await Save(c => c.MakesEInvoices = false); Assert.DoesNotContain((await desk.Service.CheckReadyAsync(id)).Stops, x => x.Contains("e-invoice"));
+    }
+
+    [Fact]
+    public async Task One_answer_can_be_given_for_several_items()
+    {
+        var (app, desk) = await StartAsync(); using var _ = app; var s = desk.Service;
+        await desk.SheetAsync(Row("A/1", "05-10-2026", Sales.Near, 1000, item: "Bolts", hsn: ""), Row("A/2", "06-10-2026", Sales.Near, 500, item: "Nuts", hsn: ""), Row("A/3", "07-10-2026", Sales.Near, 300, item: "Screws")); var id = await desk.IdAsync();
+        var open = await desk.FindingsAsync(); Assert.Equal(["HSN_MISSING", "HSN_MISSING"], open.Select(f => f.Code)); Assert.Contains("at least one", await SalesDesk.RefusedAsync(() => s.AnswerAsync(id, SalesAnswerKind.Hsn, [], "7318", app.Staff)));
+        await s.AnswerAsync(id, SalesAnswerKind.Hsn, [.. open.Select(f => f.Subject)], "7318", app.Staff); Assert.Empty(await desk.CodesAsync());
+        var kept = await s.AnswerRowsAsync((await app.Get<ClientService>().ListAsync()).Single().Id); Assert.Equal(2, kept.Count); Assert.All(kept, a => Assert.Equal(("7318", "Staff Person"), (a.Value, a.DecidedBy)));
+        await s.RemoveAnswerAsync(kept[0].Id, app.Staff); Assert.Equal(["HSN_MISSING"], await desk.CodesAsync());
+    }
+
+    [Fact]
+    public async Task The_way_a_file_was_read_is_kept_for_the_next_one()
+    {
+        var (app, desk) = await StartAsync(); using var closing = app; var s = desk.Service;
+        const string Odd = "Ref,Day,Shop,Their GST,Goods worth,Central,State\n"; var first = await desk.StoreAsync(FileKind.SalesSheet, "odd.csv", Odd + $"A/1,05-10-2026,Shop,{Sales.Near},1000,90,90\n");
+        var (sheets, map, saved) = await s.PreviewAsync(first); Assert.False(saved); Assert.Single(sheets);
+        foreach (var (head, field) in new[] { ("Ref", SalesField.Number), ("Day", SalesField.Date), ("Shop", SalesField.BuyerName), ("Their GST", SalesField.BuyerGstin), ("Goods worth", SalesField.Taxable), ("Central", SalesField.Cgst), ("State", SalesField.Sgst) }) map.Columns[head] = field;
+        await s.ImportSheetAsync(first, map, new([Oct]), app.Staff); Assert.Equal([first], await s.FilesInUseAsync(desk.Work));
+        var second = await desk.StoreAsync(FileKind.SalesSheet, "odd again.csv", Odd + $"A/1,05-10-2026,Shop,{Sales.Near},2000,180,180\n");
+        (_, map, saved) = await s.PreviewAsync(second); Assert.True(saved); Assert.Equal((SalesField.Taxable, SalesField.Cgst), (map.Columns["Goods worth"], map.Columns["Central"]));
+        await s.ImportSheetAsync(second, map, new([Oct]), app.Staff); Assert.Equal([second], await s.FilesInUseAsync(desk.Work)); Assert.Equal(2000, (await s.ViewAsync(await desk.IdAsync())).Data.Total.Taxable);
+    }
+
+    [Fact]
+    public async Task The_sales_page_opens_for_people_who_are_signed_in()
+    {
+        var (app, desk) = await StartAsync(); using var _ = app; var page = $"/sales/{desk.Work}"; var c = await app.SignInAsync("admin");
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync(page)).StatusCode); Assert.Equal(HttpStatusCode.OK, (await c.GetAsync(page + "/check")).StatusCode);
+        Assert.Contains("/login", (await app.CreateClient(TestApp.Secure()).GetAsync(page)).Headers.Location!.OriginalString);
     }
 
     [Fact]

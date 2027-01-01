@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using GstDeck.Core;
 using GstDeck.Core.Matching;
+using GstDeck.Core.Sales;
 using GstDeck.Data;
 using GstDeck.Data.Services;
 using GstDeck.Samples;
@@ -76,9 +77,32 @@ public class DemoDataTests
             ["Sample Auto Parts"] = (Stage.Working, 4), ["Sample Builders"] = (Stage.DataReceived, 0), ["Sample Electricals"] = (Stage.InReview, 3), ["Sample Foods"] = (Stage.Working, 6),
             ["Sample Pharma"] = (Stage.Reviewed, 3), ["Sample Stationers"] = (null, 0), ["Sample Textiles"] = (Stage.Reviewed, 3), ["Sample Traders"] = (Stage.NotStarted, 0),
         }, rows.ToDictionary(r => r.Client.Name, r => (r.Work?.Stage, r.Open)));
-        var late = Assert.Single(pending, i => i.DaysLeft < 0 && !i.Optional); Assert.Equal(("Sample Builders", ReturnType.Gstr1), (late.Client, late.Return));
+        Assert.Equal([("Sample Builders", ReturnType.Gstr1), ("Sample Traders", ReturnType.Gstr1)], pending.Where(i => i.DaysLeft < 0 && !i.Optional).Select(i => (i.Client, i.Return)));
         Assert.Equal(["Sample Auto Parts", "Sample Builders", "Sample Electricals", "Sample Foods", "Sample Pharma", "Sample Traders"], pending.Where(i => i.Return == ReturnType.Gstr3b).Select(i => i.Client).Order());
         Assert.NotNull(rows.Single(r => r.Client.Name == "Sample Textiles").For(ReturnType.Gstr3b)!.Filed);
+    }
+
+    [Fact]
+    public async Task The_sales_of_every_client_stand_where_the_demo_needs_them()
+    {
+        using var app = await DemoApp.StartAsync(); var board = app.Get<Board>(); var (rows, _) = await board.GetAsync(Oct);
+        Assert.Equal(new Dictionary<string, (Stage?, int?, bool)>
+        {
+            ["Sample Auto Parts"] = (Stage.Reviewed, 0, true), ["Sample Builders"] = (Stage.InReview, 1, false), ["Sample Electricals"] = (Stage.Reviewed, 0, true), ["Sample Foods"] = (Stage.Reviewed, 0, true),
+            ["Sample Pharma"] = (Stage.Reviewed, 0, true), ["Sample Stationers"] = (null, null, false), ["Sample Textiles"] = (Stage.Reviewed, 0, true), ["Sample Traders"] = (null, null, false),
+        }, rows.ToDictionary(r => r.Client.Name, r => (r.Sales!.Sales?.Stage, r.Sales.Sales?.Open, r.Sales.Filed is not null)));
+        Assert.Equal([("Sample Electricals", "purchases of Oct 2026"), ("Sample Builders", "GSTR-1 for Oct 2026")], (await board.WaitingAsync()).Select(w => (w.Client, w.What)));
+        Assert.Equal(Stage.Reviewed, (await board.GetAsync(new(2026, 9, 1))).Rows.Single(r => r.Client.Name == "Sample Stationers").Sales!.Sales!.Stage);
+
+        // What is filed can still be downloaded, with the totals that the reviewer approved and the portal showed.
+        var returns = await app.ListAsync(db => db.SalesReturns.AsNoTracking().Include(r => r.Workspace.Client).Where(r => r.Stage == Stage.Reviewed)); Assert.Equal(12, returns.Count);
+        var filings = (await app.ListAsync(db => db.Filings.AsNoTracking())).ToDictionary(f => (f.ClientId, f.Return, f.Month)); var staff = await app.ActorAsync("staff");
+        foreach (var r in returns)
+        {
+            var (c, v) = (r.Workspace.Client, SalesSnapshot.Of(r)!); var f = filings[(c.Id, r.Return, r.Month)]; Assert.Equal((v.Data.ToPay.Igst, v.Data.ToPay.Cgst, v.Data.ToPay.Sgst), (f.Igst, f.Cgst, f.Sgst));
+            Assert.EndsWith(c.FilingRoute == FilingRoute.TallyPrime ? ".xml" : ".json", (await app.Get<ReturnFiles>().CreateAsync(r.WorkspaceId, r.Return, r.Month, staff)).Name);
+            if (c.FilingRoute == FilingRoute.TallyPrime) Assert.Equal(2, (await app.Get<TallyEntryService>().WorkAsync(r.Id))!.Plan!.Docs.Count);
+        }
     }
 
     [Fact]
@@ -100,6 +124,7 @@ public class DemoDataTests
         using var app = await DemoApp.StartAsync();
         Assert.All(await app.ListAsync(db => db.Clients), c => { Assert.StartsWith("Sample ", c.Name); Assert.Equal("ZZZZZ", c.Gstin[2..7]); });
         Assert.All(await app.ListAsync(db => db.Lines), l => { Assert.True(l.SupplierGstin.Length == 0 || l.SupplierGstin[2..7] == "ZZZZZ", l.SupplierGstin); });
+        Assert.All(await app.ListAsync(db => db.SalesRows), r => { Assert.True(r.BuyerGstin.Length == 0 || r.BuyerGstin[2..7] == "ZZZZZ", r.BuyerGstin); });
         var history = (await app.ListAsync(db => db.Audit.OrderBy(a => a.Id))).Select(a => a.At).ToList();
         Assert.Equal(history.Order(), history); Assert.True(DateOnly.FromDateTime(Clock.Local(history[^1])) < Clock.Today); Assert.True(history[^1] < Clock.Now);
     }
@@ -107,15 +132,25 @@ public class DemoDataTests
     [Fact]
     public async Task Every_sample_file_that_it_offers_can_be_used()
     {
-        using var app = await DemoApp.StartAsync(); var demo = app.Get<Demo>(); var imports = app.Get<ImportService>(); Actor staff = await app.ActorAsync("staff"), reviewer = await app.ActorAsync("reviewer");
+        using var app = await DemoApp.StartAsync(); var demo = app.Get<Demo>(); var imports = app.Get<ImportService>(); var sales = app.Get<SalesService>(); var desk = app.Get<WorkService>(); Actor staff = await app.ActorAsync("staff"), reviewer = await app.ActorAsync("reviewer");
         var works = await app.ListAsync(db => db.Workspaces.AsNoTracking().Include(w => w.Client));
         Assert.Equal(demo.Files.Count, works.Sum(w => Enum.GetValues<FileKind>().Sum(k => demo.For(w, k).Count())));
         foreach (var w in works)
         {
-            if (w.Stage >= Stage.InReview) await app.Get<WorkService>().SendBackAsync(w.Id, "To try the files again", reviewer);
-            foreach (var f in new[] { FileKind.PurchaseSheet, FileKind.TallyXml, FileKind.Ims, FileKind.Gstr2b }.SelectMany(k => demo.For(w, k)))
+            foreach (var x in await app.ListAsync(db => db.Filings.AsNoTracking().Where(x => x.ClientId == w.ClientId && x.Return == ReturnType.Gstr1 && x.Month == w.Period.End.AddDays(1).AddMonths(-1)))) await desk.RemoveFilingAsync(x.Id, "To try the files again", reviewer);
+            if (w.Stage >= Stage.InReview) await desk.SendBackAsync(w.Id, "To try the files again", reviewer);
+            foreach (var r in (await sales.ReturnsAsync(w.Id)).Where(r => r.Stage >= Stage.InReview)) await sales.SendBackAsync(r.Id, "To try the files again", reviewer);
+            DateOnly[] months = [.. Enumerable.Range(0, 3).Select(i => w.Start.AddMonths(i)).Where(w.Period.Contains)];
+            foreach (var f in new[] { FileKind.PurchaseSheet, FileKind.TallyXml, FileKind.Ims, FileKind.Gstr2b, FileKind.SalesSheet, FileKind.BooksTally, FileKind.SalesTally, FileKind.EInvoices }.SelectMany(k => demo.For(w, k)))
             {
                 int id; await using (var s = File.OpenRead(Path.Combine(demo.Folder, f.Path))) id = (await imports.StoreAsync(w.Id, f.Kind, f.Name, s, staff)).Id;
+                if (f.Kind is FileKind.SalesSheet or FileKind.BooksTally or FileKind.SalesTally or FileKind.EInvoices)
+                {
+                    if (f.Kind == FileKind.SalesSheet) await sales.ImportSheetAsync(id, (await sales.PreviewAsync(id)).Map, new(months), staff);
+                    else if (f.Kind == FileKind.EInvoices) await sales.ImportEInvoicesAsync(id, w.Start, staff);
+                    else await sales.ImportTallyAsync(id, f.Kind == FileKind.BooksTally, new(months), staff);
+                    Assert.Contains(id, await sales.FilesInUseAsync(w.Id)); continue;
+                }
                 if (f.Kind == FileKind.TallyXml) await imports.ImportTallyAsync(id, false, staff, null);
                 else if (f.Kind == FileKind.PurchaseSheet) await imports.ImportSheetAsync(id, (await imports.PreviewSheetAsync(id)).Suggested, false, staff);
                 else await imports.ImportPortalAsync(id, staff);
@@ -127,11 +162,11 @@ public class DemoDataTests
     [Fact]
     public async Task Each_thing_to_try_opens_a_page_that_fits_the_role()
     {
-        using var app = await DemoApp.StartAsync(); var demo = app.Get<Demo>(); Assert.Equal(4, demo.Try.Count);
+        using var app = await DemoApp.StartAsync(); var demo = app.Get<Demo>(); Assert.Equal(6, demo.Try.Count);
         foreach (var t in demo.Try)
         {
             var id = int.Parse(t.Page.Split('/')[2]); var w = (await app.ListAsync(db => db.Workspaces.Include(w => w.Client).Where(w => w.Id == id))).Single();
-            Assert.Contains(w.Client.Name, t.Say); Assert.Contains(t.User, DemoSite.People);
+            Assert.Contains(w.Client.Name, t.Say); Assert.Contains(t.User, DemoSite.People); Assert.Matches("^/(work|sales)/[0-9]+(/[a-z]+)?$", t.Page);
         }
     }
 }

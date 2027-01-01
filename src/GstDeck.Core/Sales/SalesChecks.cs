@@ -200,7 +200,7 @@ public static partial class SalesChecks
         if (!s.Iff)
         {
             foreach (var x in Issued(input).Where(x => x.Missing.Count > 0))
-                all.Add(new("NUMBER_GAP", $"NUMBER_GAP|{x.Row.Nature}|{x.Row.From}", $"{Count(x.Missing.Count, "number")} not in the sales", $"{IssuedRow.Natures[x.Row.Nature]}, {x.Row.From} to {x.Row.To}: {string.Join(", ", x.Missing.Take(15))}{(x.Missing.Count > 15 ? " and more" : "")}. {(Unnumbered(w) ? "They may belong to the sales that have no number, so the list of documents (Table 13) counts them as used." : "Ask if they were cancelled. The list of documents (Table 13) counts them as cancelled.")}", "", "", x.Row.From, null, 0, string.Join('/', x.Missing), []));
+                all.Add(new("NUMBER_GAP", $"NUMBER_GAP|{x.Row.Nature}|{x.Row.From}", $"{Count(x.Missing.Count, "number")} not in the sales", $"{IssuedRow.Natures[x.Row.Nature]}, {x.Row.From} to {x.Row.To}: {string.Join(", ", x.Missing.Take(15))}{(x.Missing.Count > 15 ? " and more" : "")}. {(Unnumbered(w) ? "They may belong to the sales that have no number, so the list of documents (Table 13) counts them as used." : "Ask if they were cancelled. The list of documents (Table 13) counts them as cancelled.")}", "", "", x.Missing[0] + (x.Missing.Count > 1 ? $" and {x.Missing.Count - 1} more" : ""), null, 0, string.Join('/', x.Missing), []));
             if (Unnumbered(w)) all.Add(new("NUMBER_UNKNOWN", "NUMBER_UNKNOWN|", "Some sales have no number", "The list of documents (Table 13) needs the first and last number of each series, also for consumer sales. Add them to the list of documents in the GSTR-1 tables.", "", "", "", null, w.Docs.Where(d => d.First.Number.Length == 0).Sum(d => d.Sum.Taxable), "", []));
         }
 
